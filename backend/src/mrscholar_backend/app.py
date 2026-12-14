@@ -11,6 +11,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from . import __version__
 from .api import build_api_router
+from .collect.automation import schedule_first_start_bootstrap
 from .collect.feeds import take_grants_key
 from .collect.scheduler import start_scheduler, stop_scheduler
 from .config import ALLOWED_ORIGINS, Settings
@@ -36,7 +37,10 @@ def create_app(settings: Settings) -> FastAPI:
         except Exception:
             log.warning("could not sweep leftover upload files")
         scheduler = start_scheduler(engine, data_dir=settings.data_dir)
+        first_start = schedule_first_start_bootstrap(engine, settings.data_dir)
         yield
+        if first_start is not None:
+            first_start.cancel()
         stop_scheduler(scheduler)
         engine.dispose()
 

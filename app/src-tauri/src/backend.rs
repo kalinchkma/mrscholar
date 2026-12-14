@@ -149,21 +149,30 @@ pub fn start(app: &AppHandle) {
     }
 }
 
-/// Environment for the backend child. The OpenAlex key is included only when one is stored and non-blank.
-fn child_env(token: &str, openalex_key: Option<String>) -> Vec<(&'static str, String)> {
+/// Stored secrets forwarded to the backend child: (secret name, environment variable).
+const KEY_ENV: [(&str, &str); 3] = [
+    ("openalex_api_key", "MRSCHOLAR_OPENALEX_API_KEY"),
+    ("core_api_key", "MRSCHOLAR_CORE_API_KEY"),
+    ("grants_api_key", "MRSCHOLAR_GRANTS_API_KEY"),
+];
+
+/// Environment for the backend child. Each API key is included only when one is stored and non-blank.
+fn child_env(token: &str, lookup: impl Fn(&str) -> Option<String>) -> Vec<(&'static str, String)> {
     let mut env = vec![("MRSCHOLAR_TOKEN", token.to_string())];
-    if let Some(key) = openalex_key.filter(|k| !k.trim().is_empty()) {
-        env.push(("MRSCHOLAR_OPENALEX_API_KEY", key.trim().to_string()));
+    for (name, var) in KEY_ENV {
+        if let Some(key) = lookup(name).filter(|k| !k.trim().is_empty()) {
+            env.push((var, key.trim().to_string()));
+        }
     }
     env
 }
 
-/// Read the stored OpenAlex key (Rust only). Failures are logged without any value.
-fn stored_openalex_key() -> Option<String> {
-    match crate::secrets::read_secret("openalex_api_key") {
+/// Read a stored key (Rust only). Failures are logged with the name only, never a value.
+fn stored_key(name: &str) -> Option<String> {
+    match crate::secrets::read_secret(name) {
         Ok(v) => v,
         Err(e) => {
-            log::warn!("OpenAlex key not available: {e}");
+            log::warn!("{name} not available: {e}");
             None
         }
     }
@@ -175,7 +184,7 @@ fn spawn_sidecar(app: &AppHandle, data_dir: &Path, token: &str) -> Result<ChildH
         .sidecar("mrscholar-backend")
         .map_err(|e| format!("sidecar not found: {e}"))?
         .args(["--data-dir", &data_dir.to_string_lossy()]);
-    for (k, v) in child_env(token, stored_openalex_key()) {
+    for (k, v) in child_env(token, stored_key) {
         cmd = cmd.env(k, v);
     }
     let (mut rx, child) = cmd
@@ -218,7 +227,7 @@ fn spawn_dev(app: &AppHandle, data_dir: &Path, token: &str) -> Result<ChildHandl
         .args(["run", "python", "-m", "mrscholar_backend", "--data-dir"])
         .arg(data_dir)
         .current_dir(backend_dir)
-        .envs(child_env(token, stored_openalex_key()));
+        .envs(child_env(token, stored_key));
     let mut child = child
         .stdin(Stdio::piped()) // kept open in `child`; closing it stops the backend
         .stdout(Stdio::piped())
@@ -293,18 +302,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn openalex_env_absent_without_key() {
+    fn key_env_absent_without_key() {
         for key in [None, Some(String::new()), Some("  ".to_string())] {
-            let env = child_env("tok", key);
+            let env = child_env("tok", |_| key.clone());
             assert_eq!(env, vec![("MRSCHOLAR_TOKEN", "tok".to_string())]);
         }
     }
 
     #[test]
-    fn openalex_env_present_with_key() {
-        let env = child_env("tok", Some(" k123 ".into()));
+    fn key_env_present_with_keys() {
+        let env = child_env("tok", |n| match n {
+            "openalex_api_key" => Some(" k123 ".into()),
+            "core_api_key" => Some("c1".into()),
+            "grants_api_key" => Some("g1".into()),
+            _ => None,
+        });
         assert!(env.contains(&("MRSCHOLAR_OPENALEX_API_KEY", "k123".to_string())));
+        assert!(env.contains(&("MRSCHOLAR_CORE_API_KEY", "c1".to_string())));
+        assert!(env.contains(&("MRSCHOLAR_GRANTS_API_KEY", "g1".to_string())));
+        assert_eq!(env.len(), 4);
+    }
+
+    #[test]
+    fn key_env_only_stored_keys() {
+        let env = child_env("tok", |n| (n == "core_api_key").then(|| "c1".to_string()));
         assert_eq!(env.len(), 2);
+        assert!(env.contains(&("MRSCHOLAR_CORE_API_KEY", "c1".to_string())));
     }
 
     #[test]

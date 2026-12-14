@@ -1,7 +1,6 @@
 """Find funding / scholarship pages on university websites and save them as auto sources."""
 
 import asyncio
-import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -11,16 +10,16 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
-from ...models import Application, AppSetting, DiscoveryRun, Opportunity, Source, University, utcnow
+from ...models import Application, DiscoveryRun, Opportunity, Source, University, utcnow
 from ..fetcher import Fetcher, FetchError, FetchResult
 from ..guard import BlockedUrl
 from .scoring import COMMON_PATHS, THRESHOLD, rank_urls, score_page
 from .sitemap import MAX_URLS, SitemapError, clean_url, parse_sitemap, sitemaps_from_robots
+from .targets import effective_target_ids
 
 log = logging.getLogger("mrscholar.discovery")
 
 KIND = "university_pages"
-TARGETS_SETTING = "target_university_ids"  # optional JSON list of university ids
 MAX_CANDIDATES = 5  # pages fetched per university
 MAX_SITEMAP_DOCS = 5  # sitemap files read per university
 MAX_PROBES = 8
@@ -70,7 +69,9 @@ class _Crawl:
         if not in_domain(url, self.base):
             return None
         try:
-            res = self.fetcher.fetch(url, **cond)
+            # Each redirect hop is checked before it is followed, so an off-domain
+            # target is never requested.
+            res = self.fetcher.fetch(url, allow_url=lambda u: in_domain(u, self.base), **cond)
         except (FetchError, BlockedUrl):
             return None
         if not in_domain(res.url, self.base):
@@ -203,7 +204,8 @@ def _row_for(session: Session, url: str) -> Source | None:
 def select_targets(
     session: Session, university_ids: list[int] | None = None, limit: int = DEFAULT_LIMIT
 ) -> list[int]:
-    """University ids to process: explicit ids, else the user's targets, then the rest."""
+    """University ids to process: explicit ids, else the effective targets (stored or
+    auto-suggested), then the applied-to ones, then the rest."""
     limit = max(1, min(limit, 500))
     if university_ids is not None:
         have = set(
@@ -211,14 +213,8 @@ def select_targets(
         )
         return [i for i in dict.fromkeys(university_ids) if i in have][:limit]
 
-    ordered: list[int] = []
-    setting = session.get(AppSetting, TARGETS_SETTING)
-    if setting is not None:
-        try:
-            raw = json.loads(setting.value)
-            ordered += [i for i in raw if isinstance(i, int) and not isinstance(i, bool)]
-        except (ValueError, TypeError):
-            pass
+    target_ids, auto = effective_target_ids(session)
+    ordered = [] if auto else list(target_ids)
     applied = session.exec(
         select(Opportunity.university_id)
         .join(Application, col(Application.opportunity_id) == col(Opportunity.id))
@@ -226,6 +222,8 @@ def select_targets(
         .order_by(col(Application.id))
     ).all()
     ordered += [i for i in applied if i is not None]
+    if auto:
+        ordered += target_ids
     candidates = session.exec(
         select(University.id, University.website)
         .where(col(University.enabled).is_(True))

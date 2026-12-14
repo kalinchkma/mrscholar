@@ -1,13 +1,27 @@
 import { useState } from "react";
 import { apiJson } from "../lib/api";
 import { useApiQuery, jsonInit } from "../lib/hooks";
-import { splitList } from "../lib/format";
-import { FUNDING_NEED_OPTIONS, TYPE_OPTIONS } from "../lib/options";
+import { fundingNeedFromTypes, typesFromFundingNeed } from "../lib/vocab";
 import type { InterestProfile, InterestProfileIn, Page, Profile as ProfileT, ProfileIn } from "../lib/types";
-import { Button, Card, CheckField, CheckGroup, ErrorBox, Loading, PageTitle, SelectField, TextField } from "../components/ui";
+import { ErrorBox, Loading, PageTitle } from "../components/ui";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { InterestFields, useVocab, type InterestDraft } from "./onboarding/InterestFields";
 
 const num = (s: string): number | null => (s.trim() === "" || Number.isNaN(Number(s)) ? null : Number(s));
 const str = (n: number | null): string => (n === null ? "" : String(n));
+
+function Field({ id, label, value, onChange, type, hint }: { id: string; label: string; value: string; onChange: (v: string) => void; type?: string; hint?: string }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} type={type} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={hint ? `${id}-hint` : undefined} />
+      {hint && <span id={`${id}-hint`} className="text-xs text-muted">{hint}</span>}
+    </div>
+  );
+}
 
 function ProfileForm({ initial, onSaved }: { initial: ProfileT; onSaved: () => void }) {
   const [f, setF] = useState({
@@ -46,16 +60,16 @@ function ProfileForm({ initial, onSaved }: { initial: ProfileT; onSaved: () => v
 
   return (
     <form onSubmit={save}>
-      <Card className="grid gap-3 sm:grid-cols-2">
-        <TextField label="Nationality" value={f.nationality} onChange={set("nationality")} />
-        <TextField label="Current degree" value={f.degree} onChange={set("degree")} />
-        <TextField label="CGPA" type="number" value={f.cgpa} onChange={set("cgpa")} />
-        <TextField label="CGPA scale" type="number" value={f.cgpa_scale} onChange={set("cgpa_scale")} hint="For example 4 or 5 or 10" />
-        <TextField label="Years of experience" type="number" value={f.experience_years} onChange={set("experience_years")} />
-        <TextField label="Planned start year" type="number" value={f.start_year} onChange={set("start_year")} />
-        <div className="sm:col-span-2"><TextField label="Experience notes" value={f.experience_notes} onChange={set("experience_notes")} /></div>
+      <Card className="grid gap-3 border-line p-4 shadow-sm sm:grid-cols-2">
+        <Field id="pf-nat" label="Nationality" value={f.nationality} onChange={set("nationality")} />
+        <Field id="pf-degree" label="Current degree" value={f.degree} onChange={set("degree")} />
+        <Field id="pf-cgpa" label="CGPA" type="number" value={f.cgpa} onChange={set("cgpa")} />
+        <Field id="pf-scale" label="CGPA scale" type="number" value={f.cgpa_scale} onChange={set("cgpa_scale")} hint="For example 4 or 5 or 10" />
+        <Field id="pf-years" label="Years of experience" type="number" value={f.experience_years} onChange={set("experience_years")} />
+        <Field id="pf-start" label="Planned start year" type="number" value={f.start_year} onChange={set("start_year")} />
+        <div className="sm:col-span-2"><Field id="pf-notes" label="Experience notes" value={f.experience_notes} onChange={set("experience_notes")} /></div>
         <div className="flex items-center gap-3 sm:col-span-2">
-          <Button type="submit" variant="primary" disabled={state === "saving"}>Save profile</Button>
+          <Button type="submit" variant="gold" disabled={state === "saving"}>Save profile</Button>
           {state === "saved" && <span role="status" className="text-success">Saved</span>}
         </div>
         {state instanceof Error && <div className="sm:col-span-2"><ErrorBox error={state} /></div>}
@@ -65,12 +79,15 @@ function ProfileForm({ initial, onSaved }: { initial: ProfileT; onSaved: () => v
 }
 
 function InterestForm({ initial, onSaved }: { initial: InterestProfile | null; onSaved: () => void }) {
-  const [types, setTypes] = useState<string[]>(initial?.opportunity_types ?? []);
-  const [fields, setFields] = useState((initial?.fields ?? []).join(", "));
-  const [topics, setTopics] = useState((initial?.topics ?? []).join(", "));
-  const [countries, setCountries] = useState((initial?.countries ?? []).join(", "));
-  const [need, setNeed] = useState<string>(initial?.funding_need ?? "partial_ok");
-  const [free, setFree] = useState(initial?.free_only ?? false);
+  const vocab = useVocab();
+  const [draft, setDraft] = useState<InterestDraft>({
+    types: initial?.opportunity_types ?? [],
+    fields: initial?.fields ?? [],
+    topics: initial?.topics ?? [],
+    countries: initial?.countries ?? [],
+    fundingTypes: typesFromFundingNeed(initial?.funding_need),
+    freeOnly: initial?.free_only ?? false,
+  });
   const [state, setState] = useState<"idle" | "saving" | "saved" | Error>("idle");
 
   async function save(e: React.FormEvent) {
@@ -79,13 +96,13 @@ function InterestForm({ initial, onSaved }: { initial: InterestProfile | null; o
     const body: InterestProfileIn = {
       name: initial?.name ?? "My interests",
       active: true,
-      countries: splitList(countries),
-      fields: splitList(fields),
-      topics: splitList(topics),
-      opportunity_types: types,
+      countries: draft.countries,
+      fields: draft.fields,
+      topics: draft.topics,
+      opportunity_types: draft.types,
       tiers: initial?.tiers ?? [],
-      free_only: free,
-      funding_need: need as InterestProfileIn["funding_need"],
+      free_only: draft.freeOnly,
+      funding_need: fundingNeedFromTypes(draft.fundingTypes),
     };
     try {
       if (initial) await apiJson(`/interest-profiles/${initial.id}`, jsonInit("PATCH", body));
@@ -99,15 +116,10 @@ function InterestForm({ initial, onSaved }: { initial: InterestProfile | null; o
 
   return (
     <form onSubmit={save}>
-      <Card className="flex flex-col gap-3">
-        <CheckGroup legend="Opportunity types" options={TYPE_OPTIONS} value={types} onChange={setTypes} />
-        <TextField label="Fields" value={fields} onChange={setFields} hint="Separate with commas" />
-        <TextField label="Topics" value={topics} onChange={setTopics} hint="Separate with commas" />
-        <TextField label="Countries" value={countries} onChange={setCountries} hint="Separate with commas. The first one is the default filter." />
-        <SelectField label="Funding" value={need} onChange={setNeed} options={FUNDING_NEED_OPTIONS} any={null} />
-        <CheckField label="Free to apply only" checked={free} onChange={setFree} />
+      <Card className="flex flex-col gap-3 border-line p-4 shadow-sm">
+        <InterestFields vocab={vocab} value={draft} onChange={(v) => { setDraft(v); if (state === "saved") setState("idle"); }} />
         <div className="flex items-center gap-3">
-          <Button type="submit" variant="primary" disabled={state === "saving"}>Save interests</Button>
+          <Button type="submit" variant="gold" disabled={state === "saving"}>Save interests</Button>
           {state === "saved" && <span role="status" className="text-success">Saved. Your feed filters use these now.</span>}
         </div>
         {state instanceof Error && <ErrorBox error={state} />}

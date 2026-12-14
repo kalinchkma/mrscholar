@@ -2,7 +2,12 @@
 
 const SERVICE: &str = "mrscholar";
 /// Secrets the UI may store. Anything else is rejected.
-const ALLOWED_NAMES: [&str; 2] = ["openalex_api_key", "ai_api_key"];
+const ALLOWED_NAMES: [&str; 4] = [
+    "openalex_api_key",
+    "ai_api_key",
+    "core_api_key",
+    "grants_api_key",
+];
 /// Largest accepted secret value in bytes.
 const MAX_VALUE_BYTES: usize = 4096;
 
@@ -70,11 +75,22 @@ mod tests {
     fn accepts_known_names() {
         assert!(validate_name("openalex_api_key").is_ok());
         assert!(validate_name("ai_api_key").is_ok());
+        assert!(validate_name("core_api_key").is_ok());
+        assert!(validate_name("grants_api_key").is_ok());
+        assert_eq!(ALLOWED_NAMES.len(), 4);
     }
 
     #[test]
     fn rejects_unknown_empty_and_nul_names() {
-        for n in ["", "other", "AI_API_KEY", "ai_api_key ", "ai_api_key\0", "\0", "../ai_api_key"] {
+        for n in [
+            "",
+            "other",
+            "AI_API_KEY",
+            "ai_api_key ",
+            "ai_api_key\0",
+            "\0",
+            "../ai_api_key",
+        ] {
             assert!(validate_name(n).is_err(), "{n:?}");
         }
     }

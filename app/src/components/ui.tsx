@@ -1,77 +1,84 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { useId } from "react";
+import { Button as ShButton } from "@/components/ui/button";
+import { Badge as ShBadge } from "@/components/ui/badge";
+import { Card as ShCard } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
-type Variant = "primary" | "secondary" | "danger";
-const VARIANTS: Record<Variant, string> = {
-  primary: "bg-accent text-accent-fg hover:opacity-90",
-  secondary: "bg-surface-2 text-fg border border-line hover:bg-line/40",
-  danger: "bg-surface text-danger border border-danger hover:bg-surface-2",
-};
+type Variant = "primary" | "secondary" | "danger" | "gold";
+const VARIANT_MAP = {
+  primary: "default",
+  secondary: "outline",
+  danger: "destructive",
+  gold: "gold",
+} as const;
 
 export function Button({
   variant = "secondary",
-  className = "",
+  className,
   type = "button",
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
-  return (
-    <button
-      type={type}
-      className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 ${VARIANTS[variant]} ${className}`}
-      {...rest}
-    />
-  );
+  return <ShButton type={type} variant={VARIANT_MAP[variant]} className={cn("min-h-9", className)} {...rest} />;
 }
 
-export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-lg border border-line bg-surface p-4 ${className}`}>{children}</div>;
+export function Card({ children, className }: { children: ReactNode; className?: string }) {
+  return <ShCard className={cn("gap-0 border-line p-4 shadow-sm", className)}>{children}</ShCard>;
 }
 
 export function PageTitle({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-      <h1 className="text-2xl font-semibold">{children}</h1>
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+      <h1 className="text-2xl font-semibold tracking-tight">{children}</h1>
       {actions}
     </div>
   );
 }
 
-export function Badge({ children, tone = "plain" }: { children: ReactNode; tone?: "plain" | "good" | "warn" | "bad" }) {
-  const tones = {
-    plain: "bg-surface-2 text-muted",
-    good: "bg-surface-2 text-success",
-    warn: "bg-surface-2 text-warn",
-    bad: "bg-surface-2 text-danger",
-  };
-  return <span className={`inline-block rounded-full border border-line px-2 py-0.5 text-xs ${tones[tone]}`}>{children}</span>;
+const BADGE_TONES = { plain: "secondary", good: "success", warn: "warning", bad: "danger", gold: "goldSoft" } as const;
+
+export function Badge({ children, tone = "plain" }: { children: ReactNode; tone?: keyof typeof BADGE_TONES }) {
+  return (
+    <ShBadge variant={BADGE_TONES[tone]} className={tone === "plain" ? "border-line text-muted" : undefined}>
+      {children}
+    </ShBadge>
+  );
 }
 
 export function Loading({ what = "Loading" }: { what?: string }) {
   return (
-    <p role="status" className="py-6 text-muted">
-      {what}...
-    </p>
+    <div role="status" className="flex flex-col gap-2 py-6">
+      <span className="text-sm text-muted">{what}...</span>
+      <Skeleton className="h-4 w-2/3" />
+      <Skeleton className="h-4 w-1/2" />
+    </div>
   );
 }
 
 export function ErrorBox({ error, onRetry }: { error: Error; onRetry?: () => void }) {
   return (
-    <div role="alert" className="rounded-md border border-danger p-3 text-danger">
-      <p>Something went wrong: {error.message}</p>
-      {onRetry && (
-        <Button className="mt-2" onClick={onRetry}>
-          Try again
-        </Button>
-      )}
-    </div>
+    <Alert variant="destructive">
+      <AlertDescription className="gap-2">
+        <p>Something went wrong: {error.message}</p>
+        {onRetry && (
+          <Button className="mt-1" onClick={onRetry}>
+            Try again
+          </Button>
+        )}
+      </AlertDescription>
+    </Alert>
   );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded-md border border-dashed border-line p-6 text-center text-muted">{children}</p>;
+  return <p className="rounded-lg border border-dashed border-line bg-surface-2/40 p-6 text-center text-sm text-muted">{children}</p>;
 }
-
-const INPUT = "w-full min-h-9 rounded-md border border-line bg-surface px-2 py-1.5 text-sm text-fg disabled:opacity-50";
 
 export function TextField({
   label,
@@ -90,11 +97,9 @@ export function TextField({
 }) {
   const id = useId();
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-medium">
-        {label}
-      </label>
-      <input id={id} type={type} className={INPUT} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} aria-describedby={hint ? `${id}-h` : undefined} />
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} type={type} className="min-h-9 border-border" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} aria-describedby={hint ? `${id}-h` : undefined} />
       {hint && (
         <span id={`${id}-h`} className="text-xs text-muted">
           {hint}
@@ -103,6 +108,9 @@ export function TextField({
     </div>
   );
 }
+
+// Radix Select cannot use "" as an item value, so the "Any" choice travels as a sentinel.
+const ANY = "__any__";
 
 export function SelectField({
   label,
@@ -118,29 +126,36 @@ export function SelectField({
   any?: string | null;
 }) {
   const id = useId();
+  const known = value === "" ? any !== null : options.some((o) => o.value === value);
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-medium">
-        {label}
-      </label>
-      <select id={id} className={INPUT} value={value} onChange={(e) => onChange(e.target.value)}>
-        {any !== null && <option value="">{any}</option>}
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Select value={value === "" ? (any !== null ? ANY : "") : value} onValueChange={(v) => onChange(v === ANY ? "" : v)}>
+        <SelectTrigger id={id} className="min-h-9 w-full border-border">
+          <SelectValue placeholder={known ? undefined : value || "Select..."} />
+        </SelectTrigger>
+        <SelectContent>
+          {any !== null && <SelectItem value={ANY}>{any}</SelectItem>}
+          {options.map((o) => (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }
 
 export function CheckField({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  const id = useId();
   return (
-    <label className="flex min-h-9 items-center gap-2 text-sm">
-      <input type="checkbox" className="size-4 accent-accent" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      {label}
-    </label>
+    <div className="flex min-h-9 items-center gap-2">
+      <Checkbox id={id} checked={checked} onCheckedChange={(v) => onChange(v === true)} className="border-border" />
+      <Label htmlFor={id} className="font-normal">
+        {label}
+      </Label>
+    </div>
   );
 }
 
@@ -158,7 +173,7 @@ export function CheckGroup({
 }) {
   return (
     <fieldset className="flex flex-col gap-1">
-      <legend className="text-sm font-medium">{legend}</legend>
+      <legend className="mb-1 text-sm font-medium">{legend}</legend>
       <div className="flex flex-wrap gap-x-4">
         {options.map((o) => (
           <CheckField

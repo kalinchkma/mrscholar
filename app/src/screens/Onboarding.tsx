@@ -1,45 +1,96 @@
-import { useState } from "react";
-import { markOnboardingDone, saveOnboarding } from "../lib/onboarding";
-import { splitList } from "../lib/format";
-import { FIELD_SUGGESTIONS, FUNDING_NEED_OPTIONS, TYPE_OPTIONS } from "../lib/options";
-import type { InterestProfile } from "../lib/types";
-import { Button, Card, CheckField, CheckGroup, ErrorBox, SelectField, TextField } from "../components/ui";
+import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { ErrorBox } from "../components/ui";
+import { markOnboardingDone, saveOnboarding, startDiscovery } from "../lib/onboarding";
+import { apiJson } from "../lib/api";
+import { fundingNeedFromTypes, typesFromFundingNeed } from "../lib/vocab";
+import type { InterestProfile, Profile } from "../lib/types";
+import { InterestFields, useVocab, type InterestDraft } from "./onboarding/InterestFields";
+import { TargetUniversities, type Targets } from "./onboarding/TargetUniversities";
+
+const STEPS = ["About you", "Interests", "Target universities"] as const;
+
+/** A degree hint picks the next level as a default opportunity type. */
+export function suggestTypes(degree: string): string[] {
+  const d = degree.toLowerCase();
+  if (/\b(phd|doctorate|doctoral)\b/.test(d)) return ["postdoc"];
+  if (/\b(msc|ma|mphil|master|masters|meng)\b/.test(d)) return ["phd"];
+  if (/\b(bsc|ba|beng|bachelor|bachelors|undergraduate)\b/.test(d)) return ["masters"];
+  return [];
+}
 
 export function Onboarding({ onDone }: { onDone: (ip: InterestProfile | null) => void }) {
-  const [types, setTypes] = useState<string[]>([]);
-  const [fields, setFields] = useState("");
-  const [topics, setTopics] = useState("");
-  const [countries, setCountries] = useState("");
-  const [fundingNeed, setFundingNeed] = useState("partial_ok");
-  const [freeOnly, setFreeOnly] = useState(false);
+  const vocab = useVocab();
+  const [step, setStep] = useState(0);
   const [nationality, setNationality] = useState("");
   const [degree, setDegree] = useState("");
+  const [draft, setDraft] = useState<InterestDraft>({
+    types: [], fields: [], topics: [], countries: [], fundingTypes: typesFromFundingNeed("partial_ok"), freeOnly: false,
+  });
+  const [typesTouched, setTypesTouched] = useState(false);
+  const [targets, setTargets] = useState<Targets | null>(null);
+  const [targetsError, setTargetsError] = useState<Error | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const [finished, setFinished] = useState<InterestProfile | null | undefined>(undefined);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    apiJson<Profile>("/profile")
+      .then((p) => {
+        setNationality((n) => n || p.nationality || "");
+        setDegree((d) => d || p.degree || "");
+      })
+      .catch(() => undefined);
+  }, []);
+
+  function loadTargets() {
+    setTargetsError(null);
+    apiJson<Targets>("/targets/universities")
+      .then((t) => {
+        setTargets(t);
+        setSelected(t.ids.map(String));
+      })
+      .catch((e: unknown) => setTargetsError(e instanceof Error ? e : new Error(String(e))));
+  }
+
+  function next() {
+    if (step === 0 && !typesTouched) setDraft((d) => ({ ...d, types: suggestTypes(degree) }));
+    if (step === 1 && !targets) loadTargets();
+    setStep(step + 1);
+  }
+
+  async function finish() {
     setBusy(true);
     setError(null);
     try {
+      const changed = targets && (selected.length !== targets.ids.length || selected.some((x, i) => x !== String(targets.ids[i])));
       const ip = await saveOnboarding({
-        opportunityTypes: types,
-        fields: splitList(fields),
-        topics: splitList(topics),
-        countries: splitList(countries),
-        fundingNeed: fundingNeed as "full_only" | "partial_ok" | "self_funded_ok",
-        freeOnly,
+        opportunityTypes: draft.types,
+        fields: draft.fields,
+        topics: draft.topics,
+        countries: draft.countries,
+        fundingNeed: fundingNeedFromTypes(draft.fundingTypes),
+        freeOnly: draft.freeOnly,
         nationality,
         degree,
+        targetIds: changed ? selected.map(Number) : null,
       });
-      onDone(ip);
+      await startDiscovery();
+      setFinished(ip);
     } catch (err) {
       setError(err instanceof Error ? err : new Error(String(err)));
+    } finally {
       setBusy(false);
     }
   }
 
-  async function skip() {
+  async function skipAll() {
     setBusy(true);
     try {
       await markOnboardingDone();
@@ -50,37 +101,85 @@ export function Onboarding({ onDone }: { onDone: (ip: InterestProfile | null) =>
     }
   }
 
+  if (finished !== undefined) {
+    return (
+      <main className="mx-auto max-w-2xl p-6">
+        <Card className="border-line">
+          <CardHeader>
+            <CardTitle className="text-2xl">You are all set</CardTitle>
+            <CardDescription className="text-muted" role="status">
+              We are collecting opportunities for you. New ones will appear in your feed over the next few minutes.
+            </CardDescription>
+          </CardHeader>
+          <CardFooter>
+            <Button variant="gold" onClick={() => onDone(finished)}>Open MrScholar</Button>
+          </CardFooter>
+        </Card>
+      </main>
+    );
+  }
+
+  const last = step === STEPS.length - 1;
   return (
     <main className="mx-auto max-w-2xl p-6">
       <h1 className="text-3xl font-semibold">Welcome to MrScholar</h1>
-      <p className="mt-2 text-muted">
-        Tell us what you are looking for. We use your answers to choose the default filters on your feed. You can change them any time in Profile.
-      </p>
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-5">
-        <Card className="flex flex-col gap-4">
-          <CheckGroup legend="What are you looking for?" options={TYPE_OPTIONS} value={types} onChange={setTypes} />
-          <TextField label="Field of study" value={fields} onChange={setFields} hint={`Separate several with commas. For example: ${FIELD_SUGGESTIONS.slice(0, 3).join(", ")}`} />
-          <TextField label="Topics you care about" value={topics} onChange={setTopics} hint="For example: machine learning, surgery, control systems" />
-          <TextField label="Countries you would study in" value={countries} onChange={setCountries} hint="Separate with commas. The first one is used as the default filter." />
-        </Card>
-        <Card className="flex flex-col gap-4">
-          <SelectField label="Funding" value={fundingNeed} onChange={setFundingNeed} options={FUNDING_NEED_OPTIONS} any={null} />
-          <CheckField label="Show only options that are free to apply (no fee, or fee waiver)" checked={freeOnly} onChange={setFreeOnly} />
-        </Card>
-        <Card className="flex flex-col gap-4">
-          <TextField label="Nationality (optional)" value={nationality} onChange={setNationality} />
-          <TextField label="Current degree (optional)" value={degree} onChange={setDegree} placeholder="For example: BSc Computer Science" />
-        </Card>
-        {error && <ErrorBox error={error} />}
-        <div className="flex gap-3">
-          <Button type="submit" variant="primary" disabled={busy}>
-            {busy ? "Saving..." : "Save and continue"}
-          </Button>
-          <Button onClick={() => void skip()} disabled={busy}>
-            Skip for now
-          </Button>
-        </div>
-      </form>
+      <p className="mt-2 mb-4 text-muted">A minute of setup gives you a feed that fits. Everything is optional and you can change it later in Profile.</p>
+      <Card className="border-line">
+        <CardHeader>
+          <p className="text-sm text-muted">Step {step + 1} of {STEPS.length}</p>
+          <Progress value={((step + 1) / STEPS.length) * 100} aria-label="Setup progress" />
+          <CardTitle className="mt-2 text-xl">{STEPS[step]}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {step === 0 && (
+            <>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="ob-degree">Current degree</Label>
+                <Input id="ob-degree" value={degree} onChange={(e) => setDegree(e.target.value)} placeholder="For example: BSc Computer Science" />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="ob-nat">Nationality / current country</Label>
+                <Input id="ob-nat" value={nationality} onChange={(e) => setNationality(e.target.value)} />
+              </div>
+            </>
+          )}
+          {step === 1 && (
+            <InterestFields
+              vocab={vocab}
+              value={draft}
+              onChange={(v) => {
+                if (v.types !== draft.types) setTypesTouched(true);
+                setDraft(v);
+              }}
+            />
+          )}
+          {step === 2 && (
+            <>
+              {!targets && !targetsError && <p className="text-sm text-muted" role="status">Finding universities for you...</p>}
+              {targetsError && <ErrorBox error={targetsError} onRetry={loadTargets} />}
+              {targets && <TargetUniversities targets={targets} selected={selected} onChange={setSelected} />}
+            </>
+          )}
+          {error && <ErrorBox error={error} />}
+        </CardContent>
+        <CardFooter className="flex flex-wrap justify-between gap-2">
+          <div className="flex gap-2">
+            {step > 0 && <Button variant="outline" disabled={busy} onClick={() => setStep(step - 1)}>Back</Button>}
+            <Button variant="ghost" disabled={busy} onClick={() => void skipAll()}>Skip setup</Button>
+          </div>
+          <div className="flex gap-2">
+            {step > 0 && !last && <Button variant="outline" disabled={busy} onClick={next}>Skip</Button>}
+            {last ? (
+              <Button variant="gold" disabled={busy} onClick={() => void finish()}>
+                {busy && <Loader2 className="animate-spin" aria-hidden />}
+                {busy ? "Saving..." : "Finish"}
+              </Button>
+            ) : (
+              <Button variant="gold" onClick={next}>Next</Button>
+            )}
+          </div>
+        </CardFooter>
+      </Card>
     </main>
   );
 }

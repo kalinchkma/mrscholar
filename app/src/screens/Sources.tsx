@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { MultiSelect } from "../components/MultiSelect";
+import { DiscoveryCard } from "./sources/DiscoveryCard";
+import { TargetsCard } from "./sources/TargetsCard";
 import { SafeLink } from "../components/SafeLink";
 import { Badge, Button, Card, CheckField, Empty, ErrorBox, Loading, PageTitle, Pager, SelectField, TextField } from "../components/ui";
 import { runCollectionNow } from "../lib/collect";
@@ -6,7 +9,14 @@ import { formatDateTime } from "../lib/format";
 import { useApiQuery } from "../lib/hooks";
 import type { Page } from "../lib/types";
 import {
+  CATEGORY_LABEL,
   KIND_LABEL,
+  ORIGIN_LABEL,
+  SOURCE_CATEGORIES,
+  SOURCE_ORIGINS,
+  confidenceLabel,
+  type SourceCategory,
+  type SourceOrigin,
   SOURCE_KINDS,
   createSource,
   deleteSource,
@@ -60,6 +70,8 @@ function runStatus(s: Source): { text: string; tone: "good" | "warn" | "bad" | "
 
 export function Sources() {
   const [kind, setKind] = useState("");
+  const [categories, setCategories] = useState<string[]>([]);
+  const [origins, setOrigins] = useState<string[]>([]);
   const [offset, setOffset] = useState(0);
   const [editing, setEditing] = useState<Source | "new" | null>(null);
   const [confirmId, setConfirmId] = useState<number | null>(null);
@@ -68,7 +80,7 @@ export function Sources() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
 
-  const list = useApiQuery<Page<Source>>(sourcesPath({ kind: kind ? (kind as SourceKind) : undefined, limit: PAGE, offset }));
+  const list = useApiQuery<Page<Source>>(sourcesPath({ kind: kind ? (kind as SourceKind) : undefined, category: categories as SourceCategory[], origin: origins as SourceOrigin[], limit: PAGE, offset }));
 
   async function toggle(s: Source) {
     setBusyId(s.id);
@@ -140,8 +152,13 @@ export function Sources() {
         {error && <p role="alert" className="mb-3 text-danger">{error}</p>}
       </div>
 
-      <div className="mb-4 max-w-xs">
+      <DiscoveryCard onStarted={list.reload} />
+      <TargetsCard onChanged={list.reload} />
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-3" role="group" aria-label="Filter sources">
         <SelectField label="Type" value={kind} onChange={(v) => { setKind(v); setOffset(0); }} any="All types" options={SOURCE_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))} />
+        <MultiSelect label="Category" placeholder="All categories" options={SOURCE_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABEL[c] }))} value={categories} onChange={(v) => { setCategories(v); setOffset(0); }} />
+        <MultiSelect label="Origin" placeholder="All origins" options={SOURCE_ORIGINS.map((o) => ({ value: o, label: ORIGIN_LABEL[o] }))} value={origins} onChange={(v) => { setOrigins(v); setOffset(0); }} />
       </div>
 
       {list.loading ? (
@@ -149,7 +166,7 @@ export function Sources() {
       ) : list.error ? (
         <ErrorBox error={list.error} onRetry={list.reload} />
       ) : !list.data?.items.length ? (
-        <Empty>No sources yet. Press "Add source" to add a page.</Empty>
+        <Empty>{kind || categories.length || origins.length ? "No sources match these filters." : 'No sources yet. Press "Add source" to add a page.'}</Empty>
       ) : (
         <>
           <ul className="flex flex-col gap-3" aria-label="Sources">
@@ -167,7 +184,9 @@ export function Sources() {
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
                     <Badge>{KIND_LABEL[s.kind]}</Badge>
-                    {s.is_default && <Badge>Built-in</Badge>}
+                    {s.category && <Badge tone="gold">{CATEGORY_LABEL[s.category] ?? s.category}</Badge>}
+                    {s.origin ? <Badge>{ORIGIN_LABEL[s.origin] ?? s.origin}</Badge> : s.is_default && <Badge>Built-in</Badge>}
+                    {confidenceLabel(s.confidence) && <span title="How sure MrScholar is that this page is useful">Confidence {confidenceLabel(s.confidence)}</span>}
                     {!s.enabled && <Badge tone="warn">Off</Badge>}
                     <Badge tone={st.tone}>{st.text}</Badge>
                     {s.country && <span>{s.country}</span>}

@@ -1,14 +1,21 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { getHealth, resetConnection } from "./lib/api";
+import { apiJson, getHealth, resetConnection } from "./lib/api";
 import { filtersFromInterest, type OppFilters } from "./lib/filters";
 import { runCollectionNow } from "./lib/collect";
 import { startDeadlineAlerts } from "./lib/deadlineAlerts";
 import { inTauri } from "./lib/tauri";
 import { loadActiveInterest, needsOnboarding } from "./lib/onboarding";
-import { applyTheme, storedTheme } from "./lib/theme";
+import { applyTheme, storedTheme, THEME_EVENT, watchSystemTheme, type ThemeChoice } from "./lib/theme";
+import { jsonInit } from "./lib/hooks";
+import { Logo } from "./components/Logo";
+import { BookOpen, FlaskConical, GraduationCap, Home as HomeIcon, ListChecks, Monitor, Moon, Rss, Search, Settings as SettingsIcon, Sparkles, Sun, User, type LucideIcon } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 import type { InterestProfile } from "./lib/types";
-import { Button, ErrorBox, Loading } from "./components/ui";
+import { ErrorBox, Loading } from "./components/ui";
 import { ComingSoon } from "./screens/ComingSoon";
 import { Home } from "./screens/Home";
 import { Onboarding } from "./screens/Onboarding";
@@ -25,18 +32,62 @@ const GuideScreen = lazy(() => import("./screens/Guide"));
 
 type Tab = "home" | "opportunities" | "tracker" | "guide" | "advisor" | "professors" | "research" | "sources" | "profile" | "settings";
 
-const NAV: { tab: Tab; label: string }[] = [
-  { tab: "home", label: "Home" },
-  { tab: "opportunities", label: "Opportunities" },
-  { tab: "tracker", label: "Tracker" },
-  { tab: "guide", label: "Guide" },
-  { tab: "advisor", label: "AI Advisor" },
-  { tab: "professors", label: "Professors" },
-  { tab: "research", label: "Research" },
-  { tab: "sources", label: "Sources" },
-  { tab: "profile", label: "Profile" },
-  { tab: "settings", label: "Settings" },
+const NAV: { tab: Tab; label: string; Icon: LucideIcon }[] = [
+  { tab: "home", label: "Home", Icon: HomeIcon },
+  { tab: "opportunities", label: "Opportunities", Icon: Search },
+  { tab: "tracker", label: "Tracker", Icon: ListChecks },
+  { tab: "guide", label: "Guide", Icon: BookOpen },
+  { tab: "advisor", label: "AI Advisor", Icon: Sparkles },
+  { tab: "professors", label: "Professors", Icon: GraduationCap },
+  { tab: "research", label: "Research", Icon: FlaskConical },
+  { tab: "sources", label: "Sources", Icon: Rss },
+  { tab: "profile", label: "Profile", Icon: User },
+  { tab: "settings", label: "Settings", Icon: SettingsIcon },
 ];
+
+const THEME_UI: Record<ThemeChoice, { label: string; Icon: LucideIcon }> = {
+  system: { label: "System", Icon: Monitor },
+  light: { label: "Light", Icon: Sun },
+  dark: { label: "Dark", Icon: Moon },
+};
+
+function ThemeToggle() {
+  const [theme, setTheme] = useState<ThemeChoice>(storedTheme);
+  // The Settings screen also changes the theme; applyTheme announces every change.
+  useEffect(() => {
+    const on = () => setTheme(storedTheme());
+    window.addEventListener(THEME_EVENT, on);
+    return () => window.removeEventListener(THEME_EVENT, on);
+  }, []);
+  const { label, Icon } = THEME_UI[theme];
+  function choose(v: string) {
+    const next = v as ThemeChoice;
+    applyTheme(next);
+    apiJson(`/settings/theme`, jsonInit("PUT", { value: next })).catch(() => undefined);
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={`Theme: ${label}`} title={`Theme: ${label}`} className="text-muted">
+          <Icon aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup value={theme} onValueChange={choose}>
+          {(Object.keys(THEME_UI) as ThemeChoice[]).map((k) => {
+            const I = THEME_UI[k].Icon;
+            return (
+              <DropdownMenuRadioItem key={k} value={k}>
+                <I aria-hidden />
+                {THEME_UI[k].label}
+              </DropdownMenuRadioItem>
+            );
+          })}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 const POLL_MS = 500;
 
@@ -87,7 +138,10 @@ function useBoot(): [Boot, (b: Boot) => void, () => void] {
 
 export default function App() {
   const [boot, setBoot, retry] = useBoot();
-  useEffect(() => applyTheme(storedTheme()), []);
+  useEffect(() => {
+    applyTheme(storedTheme());
+    return watchSystemTheme();
+  }, []);
 
   if (boot.kind === "starting")
     return (
@@ -152,22 +206,36 @@ function Shell({ interest: initialInterest }: { interest: InterestProfile | null
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-surface focus:p-2">Skip to content</a>
-      <nav aria-label="Main" className="border-b border-line bg-surface p-2 md:w-52 md:shrink-0 md:border-r md:border-b-0 md:p-3">
-        <p className="hidden px-2 pb-3 text-lg font-semibold md:block">MrScholar</p>
-        <ul className="flex flex-wrap gap-1 md:flex-col">
-          {NAV.map((n) => (
-            <li key={n.tab}>
-              <Button
-                variant={tab === n.tab ? "primary" : "secondary"}
-                className="w-full justify-start border-0 md:min-h-10"
-                aria-current={tab === n.tab ? "page" : undefined}
-                onClick={() => go(n.tab)}
-              >
-                {n.label}
-              </Button>
-            </li>
-          ))}
+      <nav aria-label="Main" className="flex flex-col border-b border-sidebar-border bg-sidebar p-2 md:sticky md:top-0 md:h-screen md:w-56 md:shrink-0 md:overflow-y-auto md:border-r md:border-b-0 md:p-3">
+        <div className="hidden px-2 pt-1 pb-4 md:block">
+          <Logo />
+        </div>
+        <ul className="flex flex-wrap gap-1 md:flex-1 md:flex-col">
+          {NAV.map(({ tab: t, label, Icon }) => {
+            const active = tab === t;
+            return (
+              <li key={t}>
+                <button
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => go(t)}
+                  className={cn(
+                    "flex min-h-10 w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                    active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-muted hover:bg-surface-2 hover:text-fg",
+                  )}
+                >
+                  <Icon className={cn("size-4 shrink-0", active && "text-sidebar-primary")} aria-hidden />
+                  {label}
+                </button>
+              </li>
+            );
+          })}
         </ul>
+        <Separator className="my-2 hidden md:block" />
+        <div className="mt-2 flex items-center justify-between px-1 md:mt-0">
+          <span className="px-2 text-xs text-muted">Theme</span>
+          <ThemeToggle />
+        </div>
       </nav>
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 p-4 md:p-6">
         {oppId !== null && (tab === "home" || tab === "opportunities" || tab === "tracker") ? (

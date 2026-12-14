@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 /** Names the Rust side accepts. Mirrors the allow-list in src-tauri/src/secrets.rs. */
-export const SECRET_NAMES = ["openalex_api_key", "ai_api_key"] as const;
+export const SECRET_NAMES = ["openalex_api_key", "ai_api_key", "core_api_key", "grants_api_key"] as const;
 export type SecretName = (typeof SECRET_NAMES)[number];
 export const MAX_SECRET_BYTES = 4096;
 

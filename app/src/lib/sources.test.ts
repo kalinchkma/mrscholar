@@ -4,7 +4,7 @@ import { ApiError } from "./api";
 const apiFetch = vi.fn();
 vi.mock("./api", async (orig) => ({ ...(await orig<typeof import("./api")>()), apiFetch: (...a: unknown[]) => apiFetch(...a) }));
 
-import { cleanSource, createSource, deleteSource, listSources, sourceErrorMessage, sourcesPath, updateSource, validateSource } from "./sources";
+import { cleanSource, confidenceLabel, createSource, deleteSource, listSources, sourceErrorMessage, sourcesPath, updateSource, validateSource } from "./sources";
 
 const ok = { url: "https://example.org/feed.xml", kind: "rss" as const };
 const reply = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status });
@@ -71,6 +71,9 @@ describe("error mapping", () => {
 describe("API calls", () => {
   it("builds the list path", () => {
     expect(sourcesPath({ kind: "rss", enabled: false, limit: 10, offset: 20 })).toBe("/sources?limit=10&offset=20&kind=rss&enabled=false");
+    expect(sourcesPath({ category: ["job_board", "other"], origin: ["auto"] })).toBe("/sources?limit=50&offset=0&category=job_board&category=other&origin=auto");
+    expect(confidenceLabel(0.856)).toBe("86%");
+    expect(confidenceLabel(null)).toBeNull();
   });
   it("lists", async () => {
     apiFetch.mockResolvedValue(reply(200, { items: [], total: 0, limit: 50, offset: 0 }));

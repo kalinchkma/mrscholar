@@ -4,8 +4,8 @@ import { countActiveFilters, EMPTY_FILTERS, filtersToQuery, type OppFilters } fr
 import { FUNDING_TYPE_OPTIONS, TIER_OPTIONS, TYPE_OPTIONS, VERIFICATION_OPTIONS } from "../lib/options";
 import type { Opportunity, Page, University } from "../lib/types";
 import { DownloadButton } from "../components/DownloadButton";
-import { OpportunityCard } from "../components/OpportunityCard";
-import { Button, Card, CheckField, Empty, ErrorBox, Loading, PageTitle, Pager, SelectField, TextField } from "../components/ui";
+import { Button, Card, CheckField, Empty, ErrorBox, Loading, Pager, SelectField, TextField } from "../components/ui";
+import { OppListCard, PageShell as PageBox, PageHeader } from "./parts";
 
 const LIMIT = 25;
 
@@ -30,10 +30,14 @@ export function Opportunities({
   const active = countActiveFilters(filters);
 
   return (
-    <div>
-      <PageTitle actions={<DownloadButton path={`/export/opportunities.csv?${filtersToQuery(filters)}`} fallbackName="opportunities.csv">Export CSV</DownloadButton>}>Opportunities</PageTitle>
+    <PageBox>
+      <PageHeader
+        title="Opportunities"
+        subtitle="Scholarships, programmes and research positions. Filter by what matters to you, then open one to see the plan."
+        actions={<DownloadButton path={`/export/opportunities.csv?${filtersToQuery(filters)}`} fallbackName="opportunities.csv">Export CSV</DownloadButton>}
+      />
       <form role="search" aria-label="Filter opportunities" onSubmit={(e) => e.preventDefault()}>
-        <Card className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <TextField label="Search" value={filters.q} onChange={(v) => set("q", v)} placeholder="Title, university, topic" />
           <SelectField label="Type" value={filters.type} onChange={(v) => set("type", v as OppFilters["type"])} options={TYPE_OPTIONS} />
           <TextField label="Field" value={filters.field} onChange={(v) => set("field", v)} />
@@ -59,7 +63,7 @@ export function Opportunities({
           <div className="flex flex-col justify-end">
             <CheckField label="Free to apply" checked={filters.free_to_apply} onChange={(v) => set("free_to_apply", v)} />
           </div>
-          <div className="flex gap-2 sm:col-span-2 lg:col-span-4">
+          <div className="flex flex-wrap gap-2 border-t border-line pt-3 sm:col-span-2 lg:col-span-4">
             <Button onClick={() => { setOffset(0); setFilters(defaults); }}>Reset to my interests</Button>
             <Button onClick={() => { setOffset(0); setFilters({ ...EMPTY_FILTERS }); }} disabled={active === 0}>
               Clear all
@@ -73,7 +77,7 @@ export function Opportunities({
         {list.error && <ErrorBox error={list.error} onRetry={list.reload} />}
         {list.data && (
           <>
-            <p className="mb-2 text-sm text-muted">
+            <p className="mb-3 text-sm font-medium text-muted">
               {list.data.total} result{list.data.total === 1 ? "" : "s"}
               {active > 0 && ` with ${active} filter${active === 1 ? "" : "s"}`}
             </p>
@@ -82,7 +86,7 @@ export function Opportunities({
             ) : (
               <ul className="grid gap-3 lg:grid-cols-2">
                 {list.data.items.map((o) => (
-                  <OpportunityCard key={o.id} o={o} onOpen={onOpen} />
+                  <OppListCard key={o.id} o={o} onOpen={onOpen} />
                 ))}
               </ul>
             )}
@@ -90,6 +94,6 @@ export function Opportunities({
           </>
         )}
       </div>
-    </div>
+    </PageBox>
   );
 }

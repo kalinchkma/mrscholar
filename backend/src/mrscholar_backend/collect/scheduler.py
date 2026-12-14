@@ -79,10 +79,18 @@ def _recently_ran(engine: Engine, kind: str, period: timedelta) -> bool:
 
 def _guarded(job_id: str, engine: Engine, work: Callable[[], Awaitable[object]]) -> None:
     """Run one automation job. Skips when it ran recently; never raises; logs no secrets."""
+    from .automation import JOB_KINDS, mark_done, try_mark_running
+
     kind, period, _ = AUTOMATION_JOBS[job_id]
+    api_kind = JOB_KINDS[job_id]
+    claimed = False
     try:
         if _recently_ran(engine, kind, period):
             log.info("job %s skipped: ran recently", job_id)
+            return
+        claimed = try_mark_running(api_kind)
+        if not claimed:
+            log.info("job %s skipped: already running", job_id)
             return
         asyncio.run(work())
         log.info("job %s finished", job_id)
@@ -91,6 +99,9 @@ def _guarded(job_id: str, engine: Engine, work: Callable[[], Awaitable[object]])
             raise
         # Only the exception type: messages and tracebacks can carry URLs with keys.
         log.error("job %s failed: %s", job_id, type(exc).__name__)
+    finally:
+        if claimed:
+            mark_done(api_kind)
 
 
 def _openalex_client(engine: Engine, data_dir: Path):

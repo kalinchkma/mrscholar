@@ -6,7 +6,9 @@ import { ACCEPTING_LABEL, scanErrorMessage } from "../lib/professors";
 import type { DraftOut, OutreachEmail, Page, Paper, Professor, ScanOut, Signal } from "../lib/types";
 import { DraftStarter, EmailEditor } from "../components/EmailDraft";
 import { SafeLink } from "../components/SafeLink";
-import { Badge, Button, Card, Empty, ErrorBox, Loading, PageTitle, TextField } from "../components/ui";
+import { ArrowLeft, BookOpen, Building2, Mail, Quote, Users } from "lucide-react";
+import { Badge, Button, Card, Empty, ErrorBox, Loading, TextField } from "../components/ui";
+import { InlineError, MetaItem, PageHeader, PageShell } from "./parts";
 
 export function ProfessorDetail({ id, onBack }: { id: number; onBack: () => void }) {
   const prof = useApiQuery<Professor>(`/professors/${id}`);
@@ -24,20 +26,20 @@ function Body({ professor, reload, onBack }: { professor: Professor; reload: () 
   const acc = ACCEPTING_LABEL[professor.accepting_status];
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <div>
-        <Button onClick={onBack}>Back to professors</Button>
+        <Button onClick={onBack}><ArrowLeft aria-hidden="true" />Back to professors</Button>
       </div>
-      <PageTitle>{professor.name}</PageTitle>
+      <PageHeader title={professor.name} />
       <Card>
-        <p className="break-words text-muted">{[professor.position, professor.department, professor.lab_name].filter(Boolean).join(" - ") || "No details"}</p>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        <MetaItem icon={Building2} className="text-sm">{[professor.position, professor.department, professor.lab_name].filter(Boolean).join(" - ") || "No details"}</MetaItem>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           <Badge tone={acc.tone}>{acc.text}</Badge>
           {professor.citations != null && <span className="text-sm">{professor.citations.toLocaleString()} citations</span>}
           {professor.h_index != null && <span className="text-sm">h-index {professor.h_index}</span>}
         </div>
         {professor.topics.length > 0 && (
-          <ul className="mt-2 flex flex-wrap gap-1" aria-label="Topics">
+          <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Topics">
             {professor.topics.map((t) => (
               <li key={t}><Badge>{t}</Badge></li>
             ))}
@@ -48,13 +50,13 @@ function Body({ professor, reload, onBack }: { professor: Professor; reload: () 
       <ContactForm professor={professor} onSaved={reload} />
 
       <section aria-labelledby="papers-h">
-        <h2 id="papers-h" className="mb-2 text-lg font-semibold">Recent papers</h2>
+        <h2 id="papers-h" className="mb-2 flex items-center gap-2 text-base font-semibold"><BookOpen className="size-4 text-muted" aria-hidden="true" />Recent papers</h2>
         {papers.loading ? <Loading what="Loading papers" /> : papers.error ? <ErrorBox error={papers.error} onRetry={papers.reload} /> : !papers.data?.items.length ? (
           <Empty>No papers collected yet.</Empty>
         ) : (
           <ul className="space-y-2">
             {papers.data.items.map((p) => (
-              <li key={p.id} className="rounded-md border border-line bg-surface p-3">
+              <li key={p.id} className="rounded-lg border border-line bg-surface p-3 shadow-xs">
                 <p className="font-medium break-words">{p.title}</p>
                 <p className="text-sm text-muted">
                   {[p.venue, p.year].filter(Boolean).join(", ")}
@@ -72,16 +74,16 @@ function Body({ professor, reload, onBack }: { professor: Professor; reload: () 
       </section>
 
       <section aria-labelledby="signals-h">
-        <h2 id="signals-h" className="mb-2 text-lg font-semibold">Is this professor taking students?</h2>
+        <h2 id="signals-h" className="mb-2 flex items-center gap-2 text-base font-semibold"><Users className="size-4 text-muted" aria-hidden="true" />Is this professor taking students?</h2>
         <ScanPanel professor={professor} onScanned={() => { signals.reload(); reload(); }} />
         {signals.loading ? <Loading what="Loading signals" /> : signals.error ? <ErrorBox error={signals.error} onRetry={signals.reload} /> : !signals.data?.items.length ? (
           <Empty>No signals yet. Check the lab page to look for them.</Empty>
         ) : (
           <ul className="mt-3 space-y-2">
             {signals.data.items.map((s) => (
-              <li key={s.id} className="rounded-md border border-line bg-surface p-3">
-                <p className="text-sm font-medium">{label(s.kind)}</p>
-                <blockquote className="my-1 border-l-4 border-line pl-3 break-words whitespace-pre-wrap">{s.text}</blockquote>
+              <li key={s.id} className="rounded-lg border border-line bg-surface p-3 shadow-xs">
+                <p className="flex items-center gap-1 text-sm font-medium"><Quote className="size-3.5 text-muted" aria-hidden="true" />{label(s.kind)}</p>
+                <blockquote className="my-2 border-l-4 border-gold-fill pl-3 break-words whitespace-pre-wrap">{s.text}</blockquote>
                 <p className="text-xs text-muted">
                   Seen {formatDate(s.observed_at)}
                   {s.source_url && (
@@ -98,7 +100,7 @@ function Body({ professor, reload, onBack }: { professor: Professor; reload: () 
       </section>
 
       <section aria-labelledby="email-h" className="flex flex-col gap-3">
-        <h2 id="email-h" className="text-lg font-semibold">Email</h2>
+        <h2 id="email-h" className="flex items-center gap-2 text-base font-semibold"><Mail className="size-4 text-muted" aria-hidden="true" />Email</h2>
         {emails.data && emails.data.items.length > 0 && (
           <ul className="space-y-1">
             {emails.data.items.map((e) => (
@@ -121,7 +123,7 @@ function Body({ professor, reload, onBack }: { professor: Professor; reload: () 
         )}
         {openEmail && <div><Button onClick={() => { setOpenEmail(null); setDrafting(true); }}>Start another draft</Button></div>}
       </section>
-    </div>
+    </PageShell>
   );
 }
 
@@ -183,10 +185,10 @@ function ScanPanel({ professor, onScanned }: { professor: Professor; onScanned: 
     }
   }
   return (
-    <Card className="flex flex-col gap-2">
+    <Card className="mb-3 flex flex-col gap-3">
       <TextField label="Page to check (optional)" value={url} onChange={setUrl} placeholder={professor.lab_url ?? "https://..."} hint="Leave empty to use the saved lab page." />
       <div><Button disabled={busy} onClick={() => void scan()}>{busy ? "Checking..." : "Check lab page"}</Button></div>
-      {error && <p role="alert" className="text-danger">{error}</p>}
+      {error && <InlineError>{error}</InlineError>}
       {result && <p role="status" className="text-sm">Found {result.signals.length} {result.signals.length === 1 ? "signal" : "signals"}. Status: {label(result.accepting_status)}.</p>}
     </Card>
   );

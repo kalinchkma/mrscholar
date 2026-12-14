@@ -3,7 +3,8 @@ import { daysUntil, formatDate, label, toIsoDate } from "../lib/format";
 import { useApiQuery } from "../lib/hooks";
 import { sortOutreach } from "../lib/professors";
 import type { OutreachEmail, Page, Professor } from "../lib/types";
-import { Badge, Empty, ErrorBox, Loading } from "../components/ui";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge, Card, Empty, ErrorBox, Loading } from "../components/ui";
 
 function followUpText(e: OutreachEmail): { text: string; tone: "plain" | "warn" | "bad" } {
   if (!e.follow_up_at || (e.status !== "sent" && e.status !== "no_reply")) return { text: "", tone: "plain" };
@@ -24,23 +25,36 @@ export function Outreach({ onOpenProfessor }: { onOpenProfessor: (id: number) =>
   if (emails.error) return <ErrorBox error={emails.error} onRetry={emails.reload} />;
   if (!sorted.length) return <Empty>No emails yet. Open a professor and choose "Write an email".</Empty>;
   return (
-    <ul className="space-y-2" aria-label="Outreach emails">
-      {sorted.map((e) => {
-        const f = followUpText(e);
-        return (
-          <li key={e.id} className="rounded-lg border border-line bg-surface p-3">
-            <button type="button" className="text-left font-semibold break-words underline-offset-2 hover:underline" onClick={() => onOpenProfessor(e.professor_id)}>
-              {names.get(e.professor_id) ?? `Professor ${e.professor_id}`}
-            </button>
-            <p className="break-words text-sm text-muted">{e.subject}</p>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <Badge tone={e.status === "replied_positive" ? "good" : e.status === "replied_negative" ? "bad" : "plain"}>{label(e.status)}</Badge>
-              {e.sent_at && <span className="text-xs text-muted">Sent {formatDate(e.sent_at)}</span>}
-              {f.text && <Badge tone={f.tone}>{f.text}</Badge>}
-            </div>
-          </li>
-        );
-      })}
-    </ul>
+    <Card className="p-0">
+      <Table aria-label="Outreach emails">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Professor</TableHead>
+            <TableHead>Subject</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Sent</TableHead>
+            <TableHead>Follow-up</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {sorted.map((e) => {
+            const f = followUpText(e);
+            return (
+              <TableRow key={e.id}>
+                <TableCell className="font-medium whitespace-normal">
+                  <button type="button" className="text-left break-words underline-offset-2 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none" onClick={() => onOpenProfessor(e.professor_id)}>
+                    {names.get(e.professor_id) ?? `Professor ${e.professor_id}`}
+                  </button>
+                </TableCell>
+                <TableCell className="break-words whitespace-normal text-muted">{e.subject}</TableCell>
+                <TableCell><Badge tone={e.status === "replied_positive" ? "good" : e.status === "replied_negative" ? "bad" : "plain"}>{label(e.status)}</Badge></TableCell>
+                <TableCell className="text-muted">{e.sent_at ? formatDate(e.sent_at) : "-"}</TableCell>
+                <TableCell>{f.text ? <Badge tone={f.tone}>{f.text}</Badge> : <span className="text-muted">-</span>}</TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </Card>
   );
 }

@@ -6,7 +6,10 @@ import { buildPlan } from "../lib/plan";
 import type { Application, Change, Opportunity, Page } from "../lib/types";
 import { feeText } from "../components/OpportunityCard";
 import { SafeLink } from "../components/SafeLink";
-import { Badge, Button, Card, Empty, ErrorBox, Loading } from "../components/ui";
+import { ArrowLeft, CalendarClock, CheckSquare, FileText, History, ListChecks, MapPin, Receipt, Square } from "lucide-react";
+import { Badge, Button, Empty, ErrorBox, Loading } from "../components/ui";
+import { MetaItem, SectionCard } from "./parts";
+import { Card } from "../components/ui";
 
 const StageGuide = lazy(() => import("../components/StageGuide"));
 
@@ -41,12 +44,12 @@ export function OpportunityDetail({ id, onBack, onTracker }: { id: number; onBac
   const docs = app?.documents ?? [];
 
   return (
-    <article>
-      <Button onClick={onBack}>&larr; Back</Button>
-      <header className="my-4">
-        <h1 className="text-2xl font-semibold break-words">{o.title}</h1>
-        <p className="text-muted break-words">{[o.university_name, o.country].filter(Boolean).join(" - ")}</p>
-        <div className="mt-2 flex flex-wrap gap-2">
+    <article className="mx-auto w-full max-w-6xl">
+      <Button onClick={onBack}><ArrowLeft aria-hidden="true" />Back</Button>
+      <header className="my-5">
+        <h1 className="text-2xl font-semibold tracking-tight break-words">{o.title}</h1>
+        <MetaItem icon={MapPin} className="mt-1 text-sm">{[o.university_name, o.country].filter(Boolean).join(" - ") || "Unknown institution"}</MetaItem>
+        <div className="mt-3 flex flex-wrap gap-2">
           <Badge>{label(o.type)}</Badge>
           <Badge>{label(o.funding_type)}</Badge>
           <Badge tone={o.verification === "verified" ? "good" : o.verification === "stale" || o.verification === "changed" ? "warn" : "plain"}>{label(o.verification)}</Badge>
@@ -54,7 +57,7 @@ export function OpportunityDetail({ id, onBack, onTracker }: { id: number; onBac
         </div>
       </header>
 
-      <div className="mb-6 flex flex-wrap items-center gap-3">
+      <Card className="mb-6 flex-row flex-wrap items-center gap-3">
         {o.official_url ? (
           <SafeLink href={o.official_url}>Official page</SafeLink>
         ) : (
@@ -70,14 +73,13 @@ export function OpportunityDetail({ id, onBack, onTracker }: { id: number; onBac
         ) : (
           <Button variant="primary" onClick={() => void track()} disabled={apps.loading}>Track this application</Button>
         )}
-      </div>
-      {tracking && <ErrorBox error={tracking} />}
+      </Card>
+      {tracking && <div className="mb-4"><ErrorBox error={tracking} /></div>}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <h2 className="mb-2 text-lg font-semibold">Overview</h2>
+        <SectionCard title="Overview" icon={FileText}>
           {o.description && <p className="mb-2 whitespace-pre-line break-words">{o.description}</p>}
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-line pt-3 text-sm">
             <dt className="text-muted">Funding</dt>
             <dd>{o.amount_text ?? label(o.funding_type)}</dd>
             <dt className="text-muted">Fields</dt>
@@ -87,17 +89,15 @@ export function OpportunityDetail({ id, onBack, onTracker }: { id: number; onBac
             <dt className="text-muted">Degree levels</dt>
             <dd>{o.degree_levels.length ? o.degree_levels.join(", ") : "-"}</dd>
           </dl>
-        </Card>
+        </SectionCard>
 
-        <Card>
-          <h2 className="mb-2 text-lg font-semibold">Fee and waiver</h2>
+        <SectionCard title="Fee and waiver" icon={Receipt}>
           <p>{feeText(o)}</p>
           <p className="text-sm text-muted">{o.fee_waiver ? (o.fee_waiver_text ?? "A fee waiver is available. Check the official page for how to ask.") : "No fee waiver recorded."}</p>
           <p className="mt-2 text-xs text-muted">Fees change. Always confirm on the official page.</p>
-        </Card>
+        </SectionCard>
 
-        <Card>
-          <h2 className="mb-2 text-lg font-semibold">Deadlines</h2>
+        <SectionCard title="Deadlines" icon={CalendarClock}>
           {o.deadlines.length === 0 ? (
             <p className="text-muted">No deadline listed.</p>
           ) : (
@@ -105,17 +105,16 @@ export function OpportunityDetail({ id, onBack, onTracker }: { id: number; onBac
               {o.deadlines.map((d) => (
                 <li key={d.id}>
                   {d.is_rolling ? "Rolling" : formatDate(d.date)}
-                  {d.date && !d.is_rolling && <span className="text-muted"> ({daysUntil(d.date)} days)</span>}
+                  {d.date && !d.is_rolling && <span className={daysUntil(d.date) < 7 ? "text-danger" : daysUntil(d.date) < 30 ? "text-warn" : "text-muted"}> ({daysUntil(d.date)} days)</span>}
                   {d.round && <span> - {d.round}</span>}
                   {d.note && <span className="text-muted"> - {d.note}</span>}
                 </li>
               ))}
             </ul>
           )}
-        </Card>
+        </SectionCard>
 
-        <Card>
-          <h2 className="mb-2 text-lg font-semibold">Step-by-step plan</h2>
+        <SectionCard title="Step-by-step plan" icon={ListChecks}>
           {app && app.steps.length > 0 ? (
             <ol className="list-decimal space-y-1 pl-6">
               {app.steps.map((s, i) => (
@@ -139,25 +138,23 @@ export function OpportunityDetail({ id, onBack, onTracker }: { id: number; onBac
               </ol>
             </>
           )}
-        </Card>
+        </SectionCard>
 
-        <Card className="lg:col-span-2">
-          <h2 className="mb-2 text-lg font-semibold">Document checklist</h2>
+        <SectionCard title="Document checklist" icon={CheckSquare} className="lg:col-span-2">
           {docs.length > 0 ? (
-            <ul className="space-y-1">
+            <ul className="space-y-1.5">
               {docs.map((d, i) => (
                 <li key={i}>
-                  <span role="img" aria-label={d.done ? "Done" : "To do"}>{d.done ? "☑" : "☐"}</span> {d.name}
+                  {d.done ? <CheckSquare className="mr-1 inline size-4 text-success" role="img" aria-label="Done" /> : <Square className="mr-1 inline size-4 text-muted" role="img" aria-label="To do" />}{d.name}
                 </li>
               ))}
             </ul>
           ) : (
             <Empty>Track this application to keep your own document checklist. The Guide below lists the usual documents.</Empty>
           )}
-        </Card>
+        </SectionCard>
 
-        <Card className="lg:col-span-2">
-          <h2 className="mb-2 text-lg font-semibold">Recent changes</h2>
+        <SectionCard title="Recent changes" icon={History} className="lg:col-span-2">
           {changes.loading && <Loading />}
           {changes.error && <ErrorBox error={changes.error} onRetry={changes.reload} />}
           {changes.data && (changes.data.items.length === 0 ? (
@@ -171,14 +168,13 @@ export function OpportunityDetail({ id, onBack, onTracker }: { id: number; onBac
               ))}
             </ul>
           ))}
-        </Card>
+        </SectionCard>
 
-        <Card className="lg:col-span-2">
-          <h2 className="mb-2 text-lg font-semibold">Guide: stage A to K</h2>
+        <SectionCard title="Guide: stage A to K" icon={ListChecks} className="lg:col-span-2">
           <Suspense fallback={<Loading what="Loading guide" />}>
             <StageGuide />
           </Suspense>
-        </Card>
+        </SectionCard>
       </div>
     </article>
   );

@@ -12,6 +12,8 @@ export interface OnboardingAnswers {
   countries: string[];
   nationality: string;
   degree: string;
+  /** Changed target universities. Omit (or null) to leave the targets untouched; [] returns to automatic. */
+  targetIds?: number[] | null;
 }
 
 const json = (body: unknown): RequestInit => ({
@@ -46,8 +48,19 @@ export async function saveOnboarding(a: OnboardingAnswers): Promise<InterestProf
     funding_need: a.fundingNeed,
   };
   const created = await apiJson<InterestProfile>("/interest-profiles", { method: "POST", ...json(interest) });
+  if (a.targetIds) await apiJson("/targets/universities", { method: "PUT", ...json({ ids: a.targetIds }) });
   await markOnboardingDone();
   return created;
+}
+
+/** Kick off automatic discovery (POST /automation/bootstrap). Never throws: returns the started kinds, or [] on failure. */
+export async function startDiscovery(): Promise<string[]> {
+  try {
+    const res = await apiJson<{ started: string[]; skipped: string[] }>("/automation/bootstrap", { method: "POST" });
+    return res.started;
+  } catch {
+    return [];
+  }
 }
 
 export async function markOnboardingDone(): Promise<void> {

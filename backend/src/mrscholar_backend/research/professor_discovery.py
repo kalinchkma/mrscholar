@@ -1,9 +1,10 @@
 """Automatic professor discovery: target universities x user fields, within a request budget.
 
-For every enabled university with a ROR id and every field named in the interest profiles, the
-existing ``professors.discovery.discover`` queries OpenAlex authors and upserts them. That code
-only fills fields the user has not set (email, lab, position, status and name are never
-overwritten). All OpenAlex calls go through a client with a hard per-run request cap.
+For every target university (stored, or auto-suggested) with a ROR id and every field named
+in the interest profiles, the existing ``professors.discovery.discover`` queries OpenAlex
+authors and upserts them. That code only fills fields the user has not set (email, lab,
+position, status and name are never overwritten). All OpenAlex calls go through a client
+with a hard per-run request cap.
 """
 
 from collections.abc import Sequence
@@ -13,6 +14,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, col, select
 
+from ..collect.discovery.targets import effective_target_ids
 from ..models import DiscoveryRun, InterestProfile, University
 from ..professors.discovery import ROR_RE, DiscoveryError, discover
 from ..professors.openalex import OpenAlexError
@@ -49,9 +51,14 @@ def _run_sync(
         pairs_done = 0
         target = None
         try:
-            unis = session.exec(
-                select(University).where(col(University.enabled).is_(True)).order_by(University.id)
+            target_ids, _auto = effective_target_ids(session)
+            found_unis = session.exec(
+                select(University).where(
+                    col(University.enabled).is_(True), col(University.id).in_(target_ids)
+                )
             ).all()
+            by_id = {u.id: u for u in found_unis}
+            unis = [by_id[i] for i in target_ids if i in by_id]
             unis = [u for u in unis if u.ror_id and ROR_RE.fullmatch(u.ror_id)][:MAX_UNIVERSITIES]
             names = list(fields) if fields is not None else target_fields(session)
             pairs = [(u, f) for u in unis for f in names]

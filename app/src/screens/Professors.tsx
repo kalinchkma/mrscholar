@@ -5,7 +5,11 @@ import { jsonInit, useApiQuery } from "../lib/hooks";
 import { loadActiveInterest } from "../lib/onboarding";
 import { ACCEPTING_LABEL, discoverErrorMessage, dueCount } from "../lib/professors";
 import type { DiscoverIn, DiscoverOut, OutreachEmail, Page, Professor, UniversityFull } from "../lib/types";
-import { Badge, Button, Card, Empty, ErrorBox, Loading, PageTitle, SelectField, TextField } from "../components/ui";
+import { Info } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge, Button, Card, Empty, ErrorBox, Loading, SelectField, TextField } from "../components/ui";
+import { InlineError, Note, PageHeader, PageShell } from "./parts";
 import { Outreach } from "./Outreach";
 import { ProfessorDetail } from "./ProfessorDetail";
 
@@ -19,18 +23,21 @@ export function Professors() {
 
   if (openId !== null) return <ProfessorDetail key={openId} id={openId} onBack={() => setOpenId(null)} />;
   return (
-    <div>
-      <PageTitle>Professors</PageTitle>
-      <p className="mb-4 rounded-md border border-line bg-surface-2 p-3 text-sm" role="note">
+    <PageShell>
+      <PageHeader title="Professors" subtitle="Find supervisors, check whether they take students and keep your emails to them in one place." />
+      <Note icon={Info}>
         Write to one professor at a time, in your own words, and send it yourself from your own mail app. Mass emails get ignored and can get your address marked as spam, so MrScholar has no bulk sending.
         {due > 0 && <strong className="block pt-1 text-warn">{due} {due === 1 ? "follow-up is" : "follow-ups are"} due. See Outreach.</strong>}
-      </p>
-      <div role="group" aria-label="Professors views" className="mb-4 flex gap-2">
-        <Button variant={view === "directory" ? "primary" : "secondary"} aria-pressed={view === "directory"} onClick={() => setView("directory")}>Directory</Button>
-        <Button variant={view === "outreach" ? "primary" : "secondary"} aria-pressed={view === "outreach"} onClick={() => setView("outreach")}>Outreach{due > 0 ? ` (${due} due)` : ""}</Button>
-      </div>
-      {view === "directory" ? <Directory onOpen={setOpenId} /> : <Outreach onOpenProfessor={setOpenId} />}
-    </div>
+      </Note>
+      <Tabs value={view} onValueChange={(v) => setView(v as View)}>
+        <TabsList aria-label="Professors views">
+          <TabsTrigger value="directory">Directory</TabsTrigger>
+          <TabsTrigger value="outreach">Outreach{due > 0 ? ` (${due} due)` : ""}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="directory" className="mt-2"><Directory onOpen={setOpenId} /></TabsContent>
+        <TabsContent value="outreach" className="mt-2"><Outreach onOpenProfessor={setOpenId} /></TabsContent>
+      </Tabs>
+    </PageShell>
   );
 }
 
@@ -100,7 +107,7 @@ function Directory({ onOpen }: { onOpen: (id: number) => void }) {
             <Button type="submit" variant="primary" disabled={!uniId || !topicList.length || busy}>{busy ? "Searching, this can take a minute..." : "Find professors"}</Button>
             {busy && <span role="status" className="text-sm text-muted">Asking OpenAlex for authors and papers...</span>}
           </div>
-          {error && <p role="alert" className="text-danger sm:col-span-2">{error}</p>}
+          {error && <div className="sm:col-span-2"><InlineError>{error}</InlineError></div>}
           {result && <p role="status" className="text-sm sm:col-span-2">Found {result.professor_ids.length} professors: {result.created} new, {result.updated} updated.</p>}
         </form>
       </Card>
@@ -109,25 +116,37 @@ function Directory({ onOpen }: { onOpen: (id: number) => void }) {
       {list.loading ? <Loading what="Loading professors" /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data?.items.length ? (
         <Empty>No professors yet. Choose a university and press "Find professors".</Empty>
       ) : (
-        <ul className="grid gap-3 md:grid-cols-2" aria-label="Professors">
-          {list.data.items.map((p) => {
-            const acc = ACCEPTING_LABEL[p.accepting_status];
-            return (
-              <li key={p.id} className="rounded-lg border border-line bg-surface p-3">
-                <button type="button" className="text-left font-semibold break-words underline-offset-2 hover:underline" onClick={() => onOpen(p.id)}>{p.name}</button>
-                <p className="text-sm break-words text-muted">{[p.position, p.department].filter(Boolean).join(" - ") || "No department listed"}</p>
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <Badge tone={acc.tone}>{acc.text}</Badge>
-                  <span className="text-xs text-muted">
-                    {p.citations != null ? `${p.citations.toLocaleString()} citations` : "citations unknown"}
-                    {p.h_index != null ? `, h-index ${p.h_index}` : ""}
-                  </span>
-                </div>
-                {p.topics.length > 0 && <p className="mt-1 text-xs break-words text-muted">{p.topics.slice(0, 6).join(", ")}</p>}
-              </li>
-            );
-          })}
-        </ul>
+        <Card className="p-0">
+          <Table aria-label="Professors">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Position and department</TableHead>
+                <TableHead>Taking students</TableHead>
+                <TableHead className="text-right">Citations</TableHead>
+                <TableHead className="text-right">h-index</TableHead>
+                <TableHead>Topics</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list.data.items.map((p) => {
+                const acc = ACCEPTING_LABEL[p.accepting_status];
+                return (
+                  <TableRow key={p.id}>
+                    <TableCell className="font-medium whitespace-normal">
+                      <button type="button" className="text-left break-words underline-offset-2 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none" onClick={() => onOpen(p.id)}>{p.name}</button>
+                    </TableCell>
+                    <TableCell className="break-words whitespace-normal text-muted">{[p.position, p.department].filter(Boolean).join(" - ") || "No department listed"}</TableCell>
+                    <TableCell><Badge tone={acc.tone}>{acc.text}</Badge></TableCell>
+                    <TableCell className="text-right tabular-nums">{p.citations != null ? p.citations.toLocaleString() : <span className="text-muted">unknown</span>}</TableCell>
+                    <TableCell className="text-right tabular-nums">{p.h_index != null ? p.h_index : <span className="text-muted">-</span>}</TableCell>
+                    <TableCell className="max-w-64 break-words whitespace-normal text-xs text-muted">{p.topics.slice(0, 6).join(", ")}</TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </Card>
       )}
     </div>
   );

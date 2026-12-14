@@ -89,8 +89,15 @@ class Fetcher:
     # ------------------------------------------------------------------ public
 
     def fetch(
-        self, url: str, *, etag: str | None = None, last_modified: str | None = None
+        self,
+        url: str,
+        *,
+        etag: str | None = None,
+        last_modified: str | None = None,
+        allow_url: Callable[[str], bool] | None = None,
     ) -> FetchResult:
+        """GET ``url``. ``allow_url`` is asked about every redirect target before it is
+        followed (SSRF checks run on every hop too); a refused hop raises FetchError."""
         headers: dict[str, str] = {}
         if etag:
             headers["If-None-Match"] = etag
@@ -102,13 +109,15 @@ class Fetcher:
                 scheme, host, port, addresses = resolve_url(current, self._resolver)
             except BlockedUrl as exc:
                 raise FetchError(f"blocked: {exc}") from None
-            self._check_robots(current, scheme, host, port, addresses)
+            self._check_robots(current, scheme, host, port, addresses, allow_url)
             resp = self._request(current, headers, addresses[0])
             if resp.status in (301, 302, 303, 307, 308):
                 location = resp.location
                 if not location:
                     raise FetchError("redirect without a location")
                 current = urljoin(current, location)
+                if allow_url is not None and not allow_url(current):
+                    raise FetchError("redirect to a disallowed location")
                 continue
             return resp.result(current)
         raise FetchError("too many redirects")
@@ -116,21 +125,34 @@ class Fetcher:
     # ------------------------------------------------------------------ robots
 
     def _check_robots(
-        self, url: str, scheme: str, host: str, port: int, addresses: list[str]
+        self,
+        url: str,
+        scheme: str,
+        host: str,
+        port: int,
+        addresses: list[str],
+        allow_url: Callable[[str], bool] | None = None,
     ) -> None:
         if not self._respect_robots:
             return
         origin = f"{scheme}://{host}:{port}"
         robots = self._robots.get(origin)
         if robots is None:
-            robots = self._load_robots(scheme, host, port, addresses)
+            robots = self._load_robots(scheme, host, port, addresses, allow_url)
             self._robots[origin] = robots
         parts = urlsplit(url)
         target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
         if not robots.can_fetch(target):
             raise FetchError("disallowed by robots.txt")
 
-    def _load_robots(self, scheme: str, host: str, port: int, addresses: list[str]) -> Robots:
+    def _load_robots(
+        self,
+        scheme: str,
+        host: str,
+        port: int,
+        addresses: list[str],
+        allow_url: Callable[[str], bool] | None = None,
+    ) -> Robots:
         current = _origin_url(scheme, host, port) + "/robots.txt"
         try:
             for hop in range(MAX_REDIRECTS + 1):
@@ -139,6 +161,8 @@ class Fetcher:
                 resp = self._request(current, {}, addresses[0], max_bytes=500_000, retries=1)
                 if resp.status in (301, 302, 303, 307, 308) and resp.location:
                     current = urljoin(current, resp.location)
+                    if allow_url is not None and not allow_url(current):
+                        return Robots(None, deny_all=True)
                     continue
                 break
             else:

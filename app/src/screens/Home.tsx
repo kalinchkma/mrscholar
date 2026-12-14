@@ -4,6 +4,7 @@ import { formatDateTime } from "../lib/format";
 import type { Opportunity, Page, Webinar } from "../lib/types";
 import { OpportunityCard } from "../components/OpportunityCard";
 import { SafeLink } from "../components/SafeLink";
+import { AutomationCard } from "./home/AutomationCard";
 import { Button, Card, Empty, ErrorBox, Loading, PageTitle } from "../components/ui";
 
 function Feed({ title, path, onOpen, emptyText }: { title: string; path: string; onOpen: (id: number) => void; emptyText: string }) {
@@ -34,6 +35,7 @@ export function Home({ filters, onOpen, onBrowse }: { filters: OppFilters; onOpe
   return (
     <div>
       <PageTitle actions={<Button onClick={onBrowse}>Browse all opportunities</Button>}>Home</PageTitle>
+      <AutomationCard />
       <Feed title="Closing soon" path={`/opportunities/closing-soon?${filtersToQuery({ ...base, sort: "deadline" }, { days: 14, limit: 6 })}`} onOpen={onOpen} emptyText="Nothing closes in the next 14 days with your filters." />
       <Feed title="New this week" path={`/opportunities/new?${filtersToQuery({ ...base, sort: "newest" }, { days: 7, limit: 6 })}`} onOpen={onOpen} emptyText="No new opportunities this week with your filters." />
       <Feed title="Free to apply" path={`/opportunities?${filtersToQuery({ ...base, free_to_apply: true, sort: "deadline" }, { limit: 6, status: "active" })}`} onOpen={onOpen} emptyText="No free-to-apply opportunities match your filters." />

@@ -30,3 +30,8 @@ APScheduler 3.11.3 (3.x line), PyInstaller 6.22.3, pytest 9.2.0, ruff 0.17.7.
 - tauri-plugin-notification 2 (+ @tauri-apps/plugin-notification): desktop notifications.
 - Tray: Tauri core `tray-icon` feature (no separate plugin).
 - Keychain: `keyring` crate (v3) behind our own Tauri commands, fixed service name "mrscholar".
+
+## UI component library (user approved 2026-12-14 15:35)
+- shadcn/ui (copied components in app/src/components/ui/, CLI `shadcn` used only at dev time) with its required deps:
+  Radix UI primitives, class-variance-authority, clsx, tailwind-merge, lucide-react (icons), tw-animate-css, cmdk (Command/combobox).
+  Theme: shadcn CSS variables mapped to the approved navy/gold v2 palette in index.css (dark + light). Path alias `@/` -> app/src.

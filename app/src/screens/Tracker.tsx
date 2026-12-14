@@ -1,10 +1,15 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { apiFetch, apiJson } from "../lib/api";
 import { useApiQuery, jsonInit } from "../lib/hooks";
 import { formatDate, label } from "../lib/format";
 import { STAGES, type Application, type ApplicationStage, type Opportunity, type Page } from "../lib/types";
 import { DownloadButton } from "../components/DownloadButton";
-import { Button, Card, Empty, ErrorBox, Loading, PageTitle, TextField } from "../components/ui";
+import { Trash2 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { Badge, Button, Card, Empty, ErrorBox, Loading, SelectField, TextField } from "../components/ui";
+import { PageShell, PageHeader } from "./parts";
 
 function AppCard({
   app,
@@ -21,6 +26,7 @@ function AppCard({
 }) {
   const [newStep, setNewStep] = useState("");
   const [notes, setNotes] = useState(app.notes ?? "");
+  const uid = useId();
 
   async function patch(body: Partial<Pick<Application, "stage" | "notes" | "steps" | "documents">>) {
     try {
@@ -36,38 +42,28 @@ function AppCard({
     else onError(new Error(`Delete failed: HTTP ${res.status}`));
   }
 
+  const done = app.steps.filter((x) => x.done).length;
   return (
-    <li className="rounded-lg border border-line bg-surface p-3">
-      <button type="button" className="text-left font-semibold break-words underline-offset-2 hover:underline" onClick={() => onOpen(app.opportunity_id)}>
+    <li className="list-none rounded-lg border border-line bg-surface p-3 shadow-xs">
+      <button type="button" className="text-left font-semibold break-words underline-offset-2 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none" onClick={() => onOpen(app.opportunity_id)}>
         {title}
       </button>
-      <div className="mt-2 flex flex-col gap-1">
-        <label className="text-xs text-muted" htmlFor={`stage-${app.id}`}>Stage</label>
-        <select
-          id={`stage-${app.id}`}
-          className="min-h-9 rounded-md border border-line bg-surface px-2 text-sm"
-          value={app.stage}
-          onChange={(e) => void patch({ stage: e.target.value as ApplicationStage })}
-        >
-          {STAGES.map((s) => (
-            <option key={s} value={s}>{label(s)}</option>
-          ))}
-        </select>
+      {app.steps.length > 0 && <p className="mt-0.5 text-xs text-muted">{done} of {app.steps.length} steps done</p>}
+      <div className="mt-3">
+        <SelectField label="Stage" value={app.stage} onChange={(v) => void patch({ stage: v as ApplicationStage })} any={null} options={STAGES.map((s) => ({ value: s, label: label(s) }))} />
       </div>
-      <fieldset className="mt-2">
-        <legend className="text-xs text-muted">Steps</legend>
+      <fieldset className="mt-3">
+        <legend className="mb-1 text-xs font-medium text-muted">Steps</legend>
         <ul className="space-y-1">
           {app.steps.map((s, i) => (
-            <li key={i}>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" className="size-4 accent-accent" checked={s.done} onChange={(e) => void patch({ steps: app.steps.map((x, j) => (j === i ? { ...x, done: e.target.checked } : x)) })} />
-                <span className={s.done ? "line-through text-muted" : ""}>{s.title}{s.due ? ` (${formatDate(s.due)})` : ""}</span>
-              </label>
+            <li key={i} className="flex items-center gap-2">
+              <Checkbox id={`${uid}-s${i}`} className="border-border" checked={s.done} onCheckedChange={(v) => void patch({ steps: app.steps.map((x, j) => (j === i ? { ...x, done: v === true } : x)) })} />
+              <Label htmlFor={`${uid}-s${i}`} className={s.done ? "font-normal text-muted line-through" : "font-normal"}>{s.title}{s.due ? ` (${formatDate(s.due)})` : ""}</Label>
             </li>
           ))}
         </ul>
         <form
-          className="mt-1 flex items-end gap-2"
+          className="mt-2 flex items-end gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (!newStep.trim()) return;
@@ -80,25 +76,24 @@ function AppCard({
         </form>
       </fieldset>
       {app.documents.length > 0 && (
-        <fieldset className="mt-2">
-          <legend className="text-xs text-muted">Documents</legend>
-          <ul>
+        <fieldset className="mt-3">
+          <legend className="mb-1 text-xs font-medium text-muted">Documents</legend>
+          <ul className="space-y-1">
             {app.documents.map((d, i) => (
-              <li key={i}>
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" className="size-4 accent-accent" checked={d.done} onChange={(e) => void patch({ documents: app.documents.map((x, j) => (j === i ? { ...x, done: e.target.checked } : x)) })} />
-                  {d.name}
-                </label>
+              <li key={i} className="flex items-center gap-2">
+                <Checkbox id={`${uid}-d${i}`} className="border-border" checked={d.done} onCheckedChange={(v) => void patch({ documents: app.documents.map((x, j) => (j === i ? { ...x, done: v === true } : x)) })} />
+                <Label htmlFor={`${uid}-d${i}`} className="font-normal">{d.name}</Label>
               </li>
             ))}
           </ul>
         </fieldset>
       )}
-      <div className="mt-2">
+      <div className="mt-3">
         <TextField label="Notes" value={notes} onChange={setNotes} />
-        {notes !== (app.notes ?? "") && <Button className="mt-1" onClick={() => void patch({ notes })}>Save notes</Button>}
+        {notes !== (app.notes ?? "") && <Button className="mt-2" onClick={() => void patch({ notes })}>Save notes</Button>}
       </div>
-      <Button variant="danger" className="mt-3" onClick={() => void remove()}>Remove from tracker</Button>
+      <Separator className="my-3" />
+      <Button variant="danger" onClick={() => void remove()}><Trash2 aria-hidden="true" />Remove from tracker</Button>
     </li>
   );
 }
@@ -110,18 +105,18 @@ export function Tracker({ onOpen }: { onOpen: (id: number) => void }) {
   const titles = new Map((opps.data?.items ?? []).map((o) => [o.id, o.title]));
 
   return (
-    <div>
-      <PageTitle
+    <PageShell className="max-w-7xl">
+      <PageHeader
+        title="Application tracker"
+        subtitle="Follow every application from interested to decision. Steps and notes are saved as you go."
         actions={
-          <span className="flex flex-wrap items-center gap-2">
+          <>
             <DownloadButton path="/export/applications.csv" fallbackName="applications.csv">Export CSV</DownloadButton>
             <DownloadButton path="/export/deadlines.ics?scope=tracked" fallbackName="deadlines.ics">Deadlines calendar (.ics)</DownloadButton>
             <DownloadButton path="/export/deadlines.ics?scope=all" fallbackName="deadlines-all.ics">All deadlines (.ics)</DownloadButton>
-          </span>
+          </>
         }
-      >
-        Application tracker
-      </PageTitle>
+      />
       {apps.loading && <Loading />}
       {apps.error && <ErrorBox error={apps.error} onRetry={apps.reload} />}
       {error && <ErrorBox error={error} />}
@@ -132,9 +127,9 @@ export function Tracker({ onOpen }: { onOpen: (id: number) => void }) {
             const items = apps.data!.items.filter((a) => a.stage === stage);
             return (
               <section key={stage} aria-label={label(stage)}>
-                <Card className="bg-surface-2">
-                  <h2 className="mb-2 text-lg font-semibold">
-                    {label(stage)} <span className="text-sm font-normal text-muted">({items.length})</span>
+                <Card className="h-full bg-surface-2">
+                  <h2 className="mb-3 flex items-center justify-between text-base font-semibold">
+                    {label(stage)} <Badge>{items.length}</Badge>
                   </h2>
                   {items.length === 0 ? (
                     <p className="text-sm text-muted">Nothing here.</p>
@@ -151,6 +146,6 @@ export function Tracker({ onOpen }: { onOpen: (id: number) => void }) {
           })}
         </div>
       )}
-    </div>
+    </PageShell>
   );
 }

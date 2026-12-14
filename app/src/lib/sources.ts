@@ -7,6 +7,21 @@ export type SourceKind = "rss" | "api" | "html" | "manual";
 export const SOURCE_KINDS: SourceKind[] = ["rss", "api", "html", "manual"];
 export const KIND_LABEL: Record<SourceKind, string> = { rss: "RSS feed", api: "API", html: "Web page", manual: "Manual" };
 
+export type SourceCategory = "official_body" | "university_page" | "job_board" | "funding_api" | "professor_lab" | "paper_source" | "other";
+export const SOURCE_CATEGORIES: SourceCategory[] = ["official_body", "university_page", "job_board", "funding_api", "professor_lab", "paper_source", "other"];
+export const CATEGORY_LABEL: Record<SourceCategory, string> = {
+  official_body: "Official body",
+  university_page: "University page",
+  job_board: "Job board",
+  funding_api: "Funding API",
+  professor_lab: "Professor / lab",
+  paper_source: "Paper source",
+  other: "Other",
+};
+export type SourceOrigin = "builtin" | "auto" | "manual";
+export const SOURCE_ORIGINS: SourceOrigin[] = ["builtin", "auto", "manual"];
+export const ORIGIN_LABEL: Record<SourceOrigin, string> = { builtin: "Built-in", auto: "Auto-discovered", manual: "Added by you" };
+
 /** Mirrors SourceRead in api-schema.json. */
 export interface Source {
   id: number;
@@ -24,6 +39,15 @@ export interface Source {
   content_hash: string | null;
   is_default: boolean;
   created_at: string;
+  category?: SourceCategory;
+  origin?: SourceOrigin;
+  confidence?: number | null;
+}
+
+/** "85%" for a 0..1 confidence, or null when unknown. */
+export function confidenceLabel(c: number | null | undefined): string | null {
+  if (c == null || !Number.isFinite(c)) return null;
+  return `${Math.round(Math.min(1, Math.max(0, c)) * 100)}%`;
 }
 
 /** Mirrors SourceIn. */
@@ -43,6 +67,8 @@ export interface SourceFilter {
   kind?: SourceKind;
   enabled?: boolean;
   is_default?: boolean;
+  category?: SourceCategory[];
+  origin?: SourceOrigin[];
   limit?: number;
   offset?: number;
 }
@@ -133,6 +159,8 @@ export function sourcesPath(f: SourceFilter = {}): string {
   if (f.kind) p.set("kind", f.kind);
   if (f.enabled !== undefined) p.set("enabled", String(f.enabled));
   if (f.is_default !== undefined) p.set("is_default", String(f.is_default));
+  for (const c of f.category ?? []) p.append("category", c);
+  for (const o of f.origin ?? []) p.append("origin", o);
   return `/sources?${p.toString()}`;
 }
 

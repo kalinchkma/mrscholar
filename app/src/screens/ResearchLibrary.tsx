@@ -4,25 +4,30 @@ import { splitList } from "../lib/format";
 import { jsonInit, useApiQuery } from "../lib/hooks";
 import type { Page } from "../lib/types";
 import { researchErrorMessage, type Analysis, type CollectionInfo, type Counted, type LibraryEntry } from "../lib/research";
+import * as T from "@/components/ui/table";
+import { Trash2 } from "lucide-react";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, SelectField, TextField } from "../components/ui";
+import { InlineError, TextAreaField } from "./parts";
+import type { WorkExt } from "../lib/types-research";
 import { AuthorList } from "./ResearchWork";
+import { PdfControl } from "./research/PdfControl";
 
 function Table({ caption, head, rows }: { caption: string; head: string[]; rows: (string | number)[][] }) {
   if (!rows.length) return null;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <caption className="pb-1 text-left font-semibold">{caption}</caption>
-        <thead>
-          <tr>{head.map((h) => <th key={h} scope="col" className="border-b border-line px-2 py-1 font-medium text-muted">{h}</th>)}</tr>
-        </thead>
-        <tbody>
+    <Card className="p-0">
+      <T.Table>
+        <T.TableCaption className="mt-0 border-b border-line px-3 py-2 text-left text-base font-semibold text-fg caption-top">{caption}</T.TableCaption>
+        <T.TableHeader>
+          <T.TableRow>{head.map((h) => <T.TableHead key={h} scope="col">{h}</T.TableHead>)}</T.TableRow>
+        </T.TableHeader>
+        <T.TableBody>
           {rows.map((r, i) => (
-            <tr key={i}>{r.map((c, j) => <td key={j} className="border-b border-line/50 px-2 py-1 break-words">{c}</td>)}</tr>
+            <T.TableRow key={i}>{r.map((c, j) => <T.TableCell key={j} className="break-words whitespace-normal">{c}</T.TableCell>)}</T.TableRow>
           ))}
-        </tbody>
-      </table>
-    </div>
+        </T.TableBody>
+      </T.Table>
+    </Card>
   );
 }
 const counted = (xs: Counted[]) => xs.map((x) => [x.name, x.papers]);
@@ -35,7 +40,7 @@ function AnalysisView({ cid }: { cid: number }) {
   if (!d || d.paper_count === 0) return <Empty>Save some papers to see an analysis.</Empty>;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <p className="lg:col-span-2 text-sm">{d.paper_count} paper{d.paper_count === 1 ? "" : "s"} in this collection.</p>
+      <p className="text-sm font-medium text-muted lg:col-span-2">{d.paper_count} paper{d.paper_count === 1 ? "" : "s"} in this collection.</p>
       <Table caption="Papers per year" head={["Year", "Papers"]} rows={d.timeline.map((t) => [t.year, t.papers])} />
       <Table caption="Top authors" head={["Author", "Papers"]} rows={counted(d.top_authors)} />
       <Table caption="Top venues" head={["Venue", "Papers"]} rows={counted(d.top_venues)} />
@@ -65,22 +70,22 @@ function EntryCard({ e, onProfessor, onChanged, onError }: { e: LibraryEntry; on
     else onError(`Remove failed: HTTP ${res.status}`);
   }
   return (
-    <li className="rounded-lg border border-line bg-surface p-3">
+    <li className="list-none">
+     <Card>
       <h3 className="font-semibold break-words">{e.paper.title}</h3>
       <AuthorList authors={e.paper.authors} onProfessor={onProfessor} />
       <p className="text-xs text-muted">{[e.paper.year, e.paper.venue].filter(Boolean).join(", ")}</p>
       {e.tags.length > 0 && <p className="mt-1 flex flex-wrap gap-1">{e.tags.map((t) => <Badge key={t}>{t}</Badge>)}</p>}
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         <TextField label="Tags" value={tags} onChange={setTags} hint="Separate with commas" />
-        <div className="flex flex-col gap-1">
-          <label htmlFor={`notes-${e.paper_id}`} className="text-sm font-medium">Notes</label>
-          <textarea id={`notes-${e.paper_id}`} rows={2} className="w-full rounded-md border border-line bg-surface px-2 py-1.5 text-sm text-fg" value={notes} onChange={(x) => setNotes(x.target.value)} />
-        </div>
+        <TextAreaField id={`notes-${e.paper_id}`} label="Notes" rows={2} value={notes} onChange={setNotes} />
       </div>
-      <div className="mt-2 flex gap-2">
+      <PdfControl paperId={e.paper_id} hasPdf={Boolean((e.paper as WorkExt).has_pdf)} size={(e.paper as WorkExt).pdf_size} onChanged={onChanged} />
+      <div className="mt-3 flex flex-wrap gap-2">
         <Button disabled={!dirty} onClick={() => void save()}>Save changes</Button>
-        <Button variant="danger" onClick={() => void remove()}>Remove from collection</Button>
+        <Button variant="danger" onClick={() => void remove()}><Trash2 aria-hidden="true" />Remove from collection</Button>
       </div>
+     </Card>
     </li>
   );
 }
@@ -94,7 +99,7 @@ function Papers({ cid, onProfessor }: { cid: number; onProfessor: (id: number) =
   return (
     <div className="flex flex-col gap-3">
       <TextField label="Filter by tag" value={tag} onChange={setTag} hint="Exact tag name" />
-      {error && <p role="alert" className="text-danger">{error}</p>}
+      {error && <InlineError>{error}</InlineError>}
       {list.loading ? <Loading what="Loading papers" /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data?.items.length ? (
         <Empty>{tag.trim() ? "No papers with that tag." : "No papers in this collection yet. Find some in Search."}</Empty>
       ) : (
@@ -133,11 +138,11 @@ export function LibraryTab({ collections, loading, error, reload, onProfessor }:
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <form aria-label="New collection" className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void create(); }}>
+        <form aria-label="New collection" className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void create(); }}>
           <div className="min-w-48 flex-1"><TextField label="New collection" value={name} onChange={setName} placeholder="For example: Thesis reading" /></div>
           <Button type="submit" disabled={!name.trim()}>Create</Button>
         </form>
-        {createError && <p role="alert" className="mt-2 text-danger">{createError}</p>}
+        {createError && <div className="mt-3"><InlineError>{createError}</InlineError></div>}
       </Card>
       {loading ? <Loading what="Loading collections" /> : error ? <ErrorBox error={error} onRetry={reload} /> : !collections.length ? (
         <Empty>No collections yet. Create one above, then save papers from Search.</Empty>
@@ -146,8 +151,8 @@ export function LibraryTab({ collections, loading, error, reload, onProfessor }:
           <div className="max-w-sm">
             <SelectField label="Collection" value={cid} onChange={setPicked} any={null} options={collections.map((c) => ({ value: String(c.id), label: `${c.name} (${c.paper_count})` }))} />
           </div>
-          <section aria-label="Papers"><h2 className="mb-2 text-lg font-semibold">Papers</h2><Papers key={`${cid}-${collections.find((c) => String(c.id) === cid)?.paper_count}`} cid={Number(cid)} onProfessor={onProfessor} /></section>
-          <section aria-label="Analysis"><h2 className="mb-2 text-lg font-semibold">Analysis</h2><AnalysisView key={`a-${cid}-${collections.find((c) => String(c.id) === cid)?.paper_count}`} cid={Number(cid)} /></section>
+          <section aria-label="Papers"><h2 className="mb-3 text-base font-semibold">Papers</h2><Papers key={`${cid}-${collections.find((c) => String(c.id) === cid)?.paper_count}`} cid={Number(cid)} onProfessor={onProfessor} /></section>
+          <section aria-label="Analysis"><h2 className="mb-3 text-base font-semibold">Analysis</h2><AnalysisView key={`a-${cid}-${collections.find((c) => String(c.id) === cid)?.paper_count}`} cid={Number(cid)} /></section>
         </>
       )}
     </div>

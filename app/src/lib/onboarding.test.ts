@@ -4,7 +4,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
 import { resetConnection } from "./api";
-import { needsOnboarding, saveOnboarding } from "./onboarding";
+import { needsOnboarding, saveOnboarding, startDiscovery } from "./onboarding";
 
 const fetchMock = vi.fn();
 const emptyProfile = { cgpa: null, cgpa_scale: null, degree: null, experience_notes: null, experience_years: null, nationality: null, start_year: null, tests: {}, updated_at: "2026-01-01T00:00:00Z" };
@@ -48,6 +48,36 @@ describe("saveOnboarding", () => {
       saveOnboarding({ opportunityTypes: [], fields: [], topics: [], fundingNeed: "partial_ok", freeOnly: false, countries: [], nationality: "", degree: "" }),
     ).rejects.toThrow("422");
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("saveOnboarding targets", () => {
+  it("PUTs changed target universities before the done flag", async () => {
+    fetchMock
+      .mockResolvedValueOnce(ok(emptyProfile))
+      .mockResolvedValueOnce(ok(emptyProfile))
+      .mockResolvedValueOnce(ok({ id: 5 }, 201))
+      .mockResolvedValueOnce(ok({ ids: [1, 2], universities: [], auto: false }))
+      .mockResolvedValueOnce(ok({ key: "onboarding_done", value: "true" }));
+    await saveOnboarding({
+      opportunityTypes: [], fields: [], topics: [], fundingNeed: "partial_ok", freeOnly: false, countries: [],
+      nationality: "", degree: "", targetIds: [1, 2],
+    });
+    const calls = fetchMock.mock.calls.map(([url, init]) => [init?.method ?? "GET", String(url).replace("http://127.0.0.1:9", "")]);
+    expect(calls.slice(3)).toEqual([["PUT", "/targets/universities"], ["PUT", "/settings/onboarding_done"]]);
+    expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ ids: [1, 2] });
+  });
+});
+
+describe("startDiscovery", () => {
+  it("POSTs /automation/bootstrap and returns the started kinds", async () => {
+    fetchMock.mockResolvedValueOnce(ok({ started: ["opportunities"], skipped: [] }, 202));
+    expect(await startDiscovery()).toEqual(["opportunities"]);
+    expect(fetchMock.mock.calls[0][1].method).toBe("POST");
+  });
+  it("swallows failures", async () => {
+    fetchMock.mockResolvedValueOnce(ok({}, 500));
+    expect(await startDiscovery()).toEqual([]);
   });
 });
 

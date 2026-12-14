@@ -45,7 +45,11 @@ class FeedHttp(Fetcher):
         max_bytes: int = API_MAX_BYTES,
     ) -> bytes:
         """POST and return the body of a 2xx JSON answer. ``files`` are multipart text parts
-        sent as application/json (the EU search API takes its filter that way)."""
+        sent as application/json (the EU search API takes its filter that way).
+
+        robots.txt is deliberately not consulted here: this calls a documented API endpoint
+        (a machine interface with its own terms and keys), not a crawled web page. The SSRF
+        guard, https-only rule, timeout and size cap still apply."""
         _require_https(url)
         try:
             _scheme, host, _port, addresses = resolve_url(url, self._resolver)

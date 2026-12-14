@@ -144,6 +144,21 @@ def _swap_database(engine: Engine, db_path: Path, staged: Path) -> int:
         raise
 
 
+def _pdf_names(folder: Path) -> set[str]:
+    try:
+        return {e.name for e in os.scandir(folder)}
+    except OSError:
+        return set()
+
+
+def _remove_new_pdfs(folder: Path, before: set[str]) -> None:
+    """Delete files that appeared in ``folder`` since ``before`` (PDFs a failed restore added)."""
+    with bk.PDF_LOCK:
+        for name in _pdf_names(folder) - before:
+            with contextlib.suppress(OSError):
+                (folder / name).unlink()
+
+
 @router.post("/restore")
 async def restore_backup(request: Request) -> JSONResponse:
     """Body: the raw ``application/zip`` produced by POST /backup (no multipart dependency)."""
@@ -168,15 +183,20 @@ async def restore_backup(request: Request) -> JSONResponse:
             raise HTTPException(status_code=422, detail=str(exc)) from None
         if not await run_in_threadpool(gate.close_and_drain):
             raise HTTPException(status_code=503, detail="server busy, retry shortly")
+        papers_dir = pdfstore.folder(settings.data_dir)
+        had_pdfs = _pdf_names(papers_dir)
         try:
-            await run_in_threadpool(bk.install_pdfs, pdf_stage, pdfstore.folder(settings.data_dir))
+            await run_in_threadpool(bk.install_pdfs, pdf_stage, papers_dir)
         except OSError:
+            await run_in_threadpool(_remove_new_pdfs, papers_dir, had_pdfs)
             raise HTTPException(status_code=500, detail="restore failed; data unchanged") from None
         try:
             version = await run_in_threadpool(
                 _swap_database, request.app.state.engine, settings.db_path, staged
             )
         except Exception:
+            # The staged PDFs are already in place; drop the ones this restore added.
+            await run_in_threadpool(_remove_new_pdfs, papers_dir, had_pdfs)
             raise HTTPException(status_code=500, detail="restore failed; data unchanged") from None
         return JSONResponse({"status": "restored", "schema_version": version})
     finally:

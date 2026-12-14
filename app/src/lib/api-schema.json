@@ -206,6 +206,30 @@
         "title": "ApplicationStage",
         "type": "string"
       },
+      "BootstrapOut": {
+        "properties": {
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "started": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Started",
+            "type": "array"
+          }
+        },
+        "required": [
+          "started",
+          "skipped"
+        ],
+        "title": "BootstrapOut",
+        "type": "object"
+      },
       "ChangeRead": {
         "properties": {
           "at": {
@@ -570,6 +594,52 @@
           "count"
         ],
         "title": "CountItem",
+        "type": "object"
+      },
+      "CountryOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "CountryOut",
+        "type": "object"
+      },
+      "Counts": {
+        "properties": {
+          "opportunities": {
+            "title": "Opportunities",
+            "type": "integer"
+          },
+          "professors": {
+            "title": "Professors",
+            "type": "integer"
+          },
+          "sources_auto": {
+            "title": "Sources Auto",
+            "type": "integer"
+          },
+          "trend_topics": {
+            "title": "Trend Topics",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "opportunities",
+          "sources_auto",
+          "professors",
+          "trend_topics"
+        ],
+        "title": "Counts",
         "type": "object"
       },
       "DeadlineIn": {
@@ -944,6 +1014,32 @@
         "title": "FailingSource",
         "type": "object"
       },
+      "FieldOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "subfields": {
+            "items": {
+              "$ref": "#/components/schemas/IdName"
+            },
+            "title": "Subfields",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "subfields"
+        ],
+        "title": "FieldOut",
+        "type": "object"
+      },
       "FormatIn": {
         "additionalProperties": false,
         "properties": {
@@ -1108,6 +1204,24 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "IdName": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "IdName",
         "type": "object"
       },
       "ImportIn": {
@@ -1435,6 +1549,65 @@
           "id"
         ],
         "title": "InterestProfileRead",
+        "type": "object"
+      },
+      "KindStatus": {
+        "properties": {
+          "added": {
+            "title": "Added",
+            "type": "integer"
+          },
+          "error_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Type"
+          },
+          "found": {
+            "title": "Found",
+            "type": "integer"
+          },
+          "last_finished": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Finished"
+          },
+          "last_started": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Started"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "last_started",
+          "last_finished",
+          "status",
+          "found",
+          "added",
+          "error_type"
+        ],
+        "title": "KindStatus",
         "type": "object"
       },
       "LastRun": {
@@ -5860,6 +6033,34 @@
         "title": "SourceRead",
         "type": "object"
       },
+      "StatusOut": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "kinds": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/KindStatus"
+            },
+            "title": "Kinds",
+            "type": "object"
+          },
+          "running": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Running",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kinds",
+          "counts",
+          "running"
+        ],
+        "title": "StatusOut",
+        "type": "object"
+      },
       "StepIn": {
         "additionalProperties": false,
         "properties": {
@@ -5944,6 +6145,53 @@
           "by_tier"
         ],
         "title": "SummaryStats",
+        "type": "object"
+      },
+      "TargetsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "TargetsIn",
+        "type": "object"
+      },
+      "TargetsOut": {
+        "properties": {
+          "auto": {
+            "title": "Auto",
+            "type": "boolean"
+          },
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Ids",
+            "type": "array"
+          },
+          "universities": {
+            "items": {
+              "$ref": "#/components/schemas/UniversityBrief"
+            },
+            "title": "Universities",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids",
+          "universities",
+          "auto"
+        ],
+        "title": "TargetsOut",
         "type": "object"
       },
       "TemplateIn": {
@@ -6155,6 +6403,60 @@
           "growth"
         ],
         "title": "TrendOut",
+        "type": "object"
+      },
+      "UniversityBrief": {
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "country",
+          "city",
+          "tier"
+        ],
+        "title": "UniversityBrief",
         "type": "object"
       },
       "UniversityIn": {
@@ -6560,6 +6862,46 @@
         ],
         "title": "Verification",
         "type": "string"
+      },
+      "VocabOut": {
+        "properties": {
+          "countries": {
+            "items": {
+              "$ref": "#/components/schemas/CountryOut"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldOut"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "funding_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Funding Types",
+            "type": "array"
+          },
+          "opportunity_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Opportunity Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fields",
+          "countries",
+          "funding_types",
+          "opportunity_types"
+        ],
+        "title": "VocabOut",
+        "type": "object"
       },
       "WebinarIn": {
         "additionalProperties": false,
@@ -7161,6 +7503,49 @@
         "summary": "Update",
         "tags": [
           "applications"
+        ]
+      }
+    },
+    "/automation/bootstrap": {
+      "post": {
+        "description": "Returns at once; feeds, universities, professors and trends run in a background thread.",
+        "operationId": "bootstrap_automation_bootstrap_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BootstrapOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Bootstrap",
+        "tags": [
+          "automation"
+        ]
+      }
+    },
+    "/automation/status": {
+      "get": {
+        "operationId": "status_automation_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Status",
+        "tags": [
+          "automation"
         ]
       }
     },
@@ -12943,6 +13328,67 @@
         ]
       }
     },
+    "/targets/universities": {
+      "get": {
+        "operationId": "get_targets_targets_universities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Targets",
+        "tags": [
+          "targets"
+        ]
+      },
+      "put": {
+        "description": "Store the targets. Duplicates are dropped; unknown ids are a 422. An empty list clears\nthe choice, which turns the automatic suggestion back on.",
+        "operationId": "put_targets_targets_universities_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Targets",
+        "tags": [
+          "targets"
+        ]
+      }
+    },
     "/templates": {
       "get": {
         "operationId": "list_templates_templates_get",
@@ -13573,6 +14019,27 @@
         "summary": "Update",
         "tags": [
           "universities"
+        ]
+      }
+    },
+    "/vocab": {
+      "get": {
+        "operationId": "get_vocab_vocab_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VocabOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Vocab",
+        "tags": [
+          "vocab"
         ]
       }
     },

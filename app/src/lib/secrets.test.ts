@@ -15,6 +15,16 @@ describe("secrets wrapper", () => {
     await deleteSecret("openalex_api_key");
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(["secret_set", "secret_is_set", "secret_delete"]);
   });
+  it("accepts the new key names and never echoes values in errors", async () => {
+    invoke.mockResolvedValue(undefined);
+    await setSecret("core_api_key", "v");
+    await setSecret("grants_api_key", "v");
+    const secret = "sk-very-secret-value";
+    const err = await setSecret("bogus", secret).catch((e: Error) => e);
+    expect((err as Error).message).not.toContain(secret);
+    const err2 = await setSecret("core_api_key", secret + "\0").catch((e: Error) => e);
+    expect((err2 as Error).message).not.toContain(secret);
+  });
   it("reports a missing secret as false", async () => {
     invoke.mockResolvedValueOnce(false);
     expect(await isSecretSet("ai_api_key")).toBe(false);
