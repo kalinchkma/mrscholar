@@ -6,6 +6,7 @@ import { Separator } from "@/components/ui/separator";
 import { SafeLink } from "../../components/SafeLink";
 import type { Guide } from "../../lib/guides";
 import { parseMarkdown } from "../../lib/markdown";
+import { scrollIntoPane } from "../../lib/scrollPane";
 import { countChecklist, pickActive, splitSections, stepNumber } from "../../lib/guideToc";
 import { MetaItem } from "../parts";
 import { GuideBlocks } from "./GuideBlocks";
@@ -68,7 +69,9 @@ export function GuideLayout({ guides, id, onPick }: { guides: Guide[]; id: strin
 
   const jump = (sid: string) => {
     setActive(`${id}/${sid}`);
-    document.getElementById(`${id}-${sid}`)?.scrollIntoView({ behavior: "smooth", block: "start", inline: "nearest" });
+    // Scroll only the content pane: scrollIntoView would also move the app shell and sidebar.
+    const el = document.getElementById(`${id}-${sid}`);
+    if (el) scrollIntoPane(el, { offset: 16 });
   };
 
   return (
