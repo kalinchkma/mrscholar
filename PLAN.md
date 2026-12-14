@@ -1,0 +1,93 @@
+# PLAN: MrScholar, a scholarship and research opportunity hunter
+Updated: 2026-12-14 13:00 | Status: IN PROGRESS (planning, waiting for user answers)
+
+## Goal contract
+GOAL: A cross-platform desktop app (Tauri + Rust shell, Python backend, SQLite) that collects scholarship,
+funded-program and research opportunities and a professor directory from top and
+mid-ranked universities every day, guides the user through the whole application
+process, and helps write and track personalised emails to professors.
+
+ACCEPTANCE CRITERIA (MVP = all P0 items in FEATURES.md):
+1. `python -m mrscholar.collect` fetches all enabled sources and stores opportunities in SQLite; re-running it on unchanged pages adds no duplicates.
+2. At least 15 official sources (government schemes + universities) parse correctly; each has a test with a saved sample page.
+3. The app lists, searches and filters opportunities (country, degree, field, funding, deadline, free/paid fee) and shows "Closing soon", "New this week" and "Free to apply".
+4. Each opportunity page shows the official link, last-checked date, step-by-step plan with dates, document checklist and fee/waiver info.
+5. First-run onboarding asks opportunity type, field (CS, medical, robotics, etc.), topics, funding, countries; the feed and filters default to these answers. Application tracker and user profile work, stored locally; secrets go to the OS keychain.
+6. Installers for Windows, macOS and Linux build in GitHub Actions and launch; the app updates its data in the background and from the daily data pack.
+7. CSV export and .ics deadline export work.
+9. Application guide covers stages A-K (FEATURES.md section 5) with checklists and templates.
+10. Professor directory for chosen universities/fields shows research topics, recent papers, "accepting students" label with evidence; a personalised email draft can be generated per professor and outreach is tracked with follow-up dates.
+8. `pytest` passes; `ruff` passes.
+
+OUT OF SCOPE (for MVP): mobile app, hosted web version, multi-user accounts, payments, writing SOPs for the user, bulk/automatic emailing of professors, scraping sites whose terms forbid it.
+
+## Proposed architecture
+```
+sources (registry in DB)
+   -> fetchers (RSS / API / HTML, polite, cached)
+   -> change detection (page hash)
+   -> extractors (per-source parser, optional LLM fallback)
+   -> normaliser (dates, money, countries, degree levels) + de-dup
+   -> SQLite (opportunities, sources, universities, deadlines, webinars,
+              research_topics, professors, papers, accepting_signals,
+              outreach_emails, templates, applications, profile, run_log)
+   -> desktop UI (search, dashboard, guides, tracker, professors)
+   -> notifier (Telegram / email digest)
+Daily: in-app scheduler (while running) + GitHub Actions data pack that the app downloads
+```
+
+Proposed stack (desktop app; to confirm, then record in `.claude/stack.md`):
+```
++--------------------------- Tauri 2 desktop app ---------------------------+
+|  UI: TypeScript + React (or Svelte) + Tailwind, built with Vite (Node.js)  |
+|        |  HTTP on 127.0.0.1 + session token                                |
+|  Rust core (thin): window, tray, notifications, keychain, auto-update,     |
+|                    starts/stops the Python sidecar, file dialogs            |
+|        |                                                                    |
+|  Python sidecar (FastAPI): collectors, parsers, AI, professor finder,      |
+|                    email drafts, scheduler (APScheduler) -> SQLite        |
++----------------------------------------------------------------------------+
+GitHub Actions: daily public data pack (opportunities + professors) + release builds
+```
+- **Tauri 2 + Rust**: small installers, native tray/notifications/keychain/updater on Win, macOS, Linux.
+- **Node.js only as frontend tooling** (Vite, npm), not as a second backend. Python already does the backend and the AI; a Node backend would add a third runtime and duplicate logic.
+- **Python 3.12 sidecar**: FastAPI, `httpx`, `selectolax`/BeautifulSoup, `feedparser`, `pydantic`, `SQLModel`/SQLite, APScheduler; AI through a provider interface (Ollama local, or a cloud API key). Packaged into a single binary with PyInstaller (or Nuitka) per OS and shipped as a Tauri sidecar.
+- Charts: a JS chart library in the UI for the dashboard.
+- Tests: `pytest` + `ruff` (Python), `vitest` + `eslint` (UI), `cargo clippy`/`cargo test` (Rust).
+- Known costs: Python sidecar adds roughly 40-100 MB to the installer; macOS/Windows code signing costs money (unsigned builds work but show a warning); Playwright browsers are too large to bundle, so JS-heavy pages are an optional add-on.
+
+## Tasks (phases)
+| # | Task | Agent | Depends on | Status |
+|---|------|-------|-----------|--------|
+| 0 | DONE: git init, uv + Python 3.12, research. Confirm stack (research current Tauri 2 sidecar + PyInstaller setup), write `.claude/stack.md`, `git init`, monorepo skeleton (`app/` Tauri+UI, `backend/` Python), lint/test tooling | researcher, devops | user answers | TODO |
+| 0b | Walking skeleton: Tauri window starts Python sidecar, UI calls `/health` with token, SQLite created in app-data; runs on dev machine | devops, backend | 0 | DONE (macOS arm64), verifier PASS after gitignore fix |
+| 1 | DB schema + models (all tables above) | database | 0b | TODO |
+| 2 | Fetch layer: source registry, polite fetcher, cache, change detection | backend | 1 | TODO |
+| 3 | First 15 source parsers + sample-page tests | backend, tester | 2 | TODO |
+| 4 | Normaliser, de-dup; seed university list (~1,000-1,500, ROR + OpenAlex/Leiden, tiers per field); default source discovery per university; custom-source add/test UI backend | backend | 1 | TODO |
+| 5 | Desktop UI MVP: onboarding (interests), search/filters, detail page, guides, checklist, tracker, profile, login, exports | frontend | 1 | TODO |
+| 5b | Professor directory: OpenAlex/ORCID import, lab-page signals, accepting label | backend | 2, 4 | TODO |
+| 5c | Email templates, personalised drafts, outreach tracker, application guide content (A-K) | frontend, worker | 1 | TODO |
+| 6 | Background scheduler in sidecar; installers for Win/macOS/Linux via GitHub Actions; daily public data pack job | devops | 3, 5, 5b | TODO |
+| 6b | Rust shell features: tray, notifications, keychain, backup/restore | frontend, backend | 0b | TODO |
+| 7 | Verify MVP on all 3 OS + security review (localhost API token, fetcher, user input, keychain) | verifier, security-reviewer | 6 | TODO |
+| 8b | Research paper assistant (FEATURES section 13): paper search + similar papers, library, citations, reference checker, similarity check; AI parts later | backend, frontend | 1 | TODO |
+| 8 | P1: AI Advisor tab (provider interface, demand/trend analysis, strategy, writing help), fit score, dashboard, webinars, digests, OpenAlex research topics, supervisor finder, SOP review | various | 7 | TODO |
+
+## Decisions
+- 2026-12-14: Added research paper assistant (FEATURES section 13). AI writing help is optional, cites only real library papers, and every reference is verified.
+- 2026-12-14: User approved first commit (incl. PLAN.md in git) and asked to build everything.
+- 2026-12-14: Data collection in Python (httpx, selectolax/BeautifulSoup, feedparser, trafilatura, dateparser, pyalex; Playwright optional). Default university list from open data (ROR, OpenAlex, open Leiden Ranking); commercial rankings linked only. Users can add custom sources.
+- 2026-12-14: Desktop app: Tauri 2 + Rust shell, React + TypeScript UI, Node.js only for build tooling, Python FastAPI sidecar, SQLite. Recorded in `.claude/stack.md`.
+- 2026-12-14: Web version later, from the same backend; desktop first.
+- 2026-12-14: AI optional. MVP = data collection + rule-based Guide tab. AI Advisor tab (Ollama or cloud key) comes after data collection works (FEATURES.md section 12).
+- Prefer official sources and open APIs; respect robots.txt and site terms.
+- Every record keeps its source URL and last-checked date; the app always points to the official page.
+
+## Open issues (questions for the user)
+- Windows/Linux builds not tried yet (task 6). Normal-quit tree kill not observed (force-kill path verified). Placeholder icons.
+1. Nationality / country you apply from (eligibility differs a lot).
+2. Notifications: Telegram, email, or none for now?
+
+## RESUME HERE
+Batch 0/0b verified (all commands pass; gen/ now gitignored). Waiting for user OK to make first commit (44 files, no secrets/binaries) and answer on PLAN.md in git. Next: rebuild sidecar (CORS dev-origin fix), then task 1 DB schema (database agent).

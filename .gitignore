@@ -1,0 +1,40 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Local tool state
+.remember/
+.claude/settings.local.json
+
+# Secrets
+.env
+.env.*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+build/
+dist/
+*.spec
+
+# Node / UI
+node_modules/
+app/dist/
+
+# Rust / Tauri
+target/
+app/src-tauri/binaries/
+
+# Local data
+*.sqlite
+*.sqlite3
+*.db
+data/cache/
+
+# Tauri generated schemas
+app/src-tauri/gen/
