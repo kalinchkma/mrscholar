@@ -74,7 +74,7 @@ export function Opportunities({
             label="Sort by"
             value={filters.sort}
             onChange={(v) => set("sort", v as OppFilters["sort"])}
-            options={[{ value: "deadline", label: "Deadline (soonest)" }, { value: "newest", label: "Newest" }]}
+            options={[{ value: "deadline", label: "Deadline (soonest)" }, { value: "newest", label: "Newest" }, { value: "match", label: "Best match" }]}
             any={null}
           />
           <div className="flex flex-col justify-end">

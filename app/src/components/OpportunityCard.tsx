@@ -34,6 +34,8 @@ export function OpportunityCard({ o, onOpen }: { o: Opportunity; onOpen: (id: nu
         ) : (
           <Badge>No deadline listed</Badge>
         )}
+        {o.match && <Badge tone={o.match.score >= 70 ? "good" : "plain"}>Match {Math.round(o.match.score)}%</Badge>}
+        {o.amount_value != null && <Badge>{`${o.amount_value.toLocaleString()} ${o.amount_currency ?? ""}`.trim()}</Badge>}
         {o.verification === "stale" && <Badge tone="warn">Needs re-check</Badge>}
       </div>
     </li>

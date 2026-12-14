@@ -288,7 +288,7 @@ function ShellBody({ interest: initialInterest }: { interest: InterestProfile | 
       </nav>
       <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 md:p-6">
         {oppId !== null && (tab === "home" || tab === "opportunities" || tab === "tracker") ? (
-          <OpportunityDetail key={oppId} id={oppId} onBack={() => setOppId(null)} onTracker={() => go("tracker")} />
+          <OpportunityDetail key={oppId} id={oppId} onBack={() => setOppId(null)} onTracker={() => go("tracker")} onOpenOpportunity={setOppId} />
         ) : tab === "home" ? (
           <Home filters={filters} onOpen={open} onBrowse={() => go("opportunities")} />
         ) : tab === "opportunities" ? (

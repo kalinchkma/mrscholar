@@ -70,6 +70,17 @@ export interface Opportunity {
   duration?: string | null;
   match?: OpportunityMatch | null;
   sources?: OpportunitySource[];
+  university?: OpportunityUniversity | null;
+  similarity?: number;
+}
+
+export interface OpportunityUniversity {
+  id: number;
+  name: string;
+  country: string | null;
+  city: string | null;
+  website: string | null;
+  tier_overall: string | null;
 }
 
 export interface OpportunityMatch {

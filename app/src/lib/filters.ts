@@ -17,7 +17,7 @@ export interface OppFilters {
   deadline_from: string;
   deadline_to: string;
   free_to_apply: boolean;
-  sort: "deadline" | "newest";
+  sort: "deadline" | "newest" | "match";
   /** Set for profile-derived country defaults: keep rows with an unknown country. Cleared when the user edits countries. */
   include_unknown_country: boolean;
 }
