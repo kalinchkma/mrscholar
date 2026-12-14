@@ -30,6 +30,21 @@ needed. For plain `cargo build` use
 `TAURI_CONFIG='{"bundle":{"externalBin":[]}}' cargo build`. The dev spawn is compiled out of
 release builds.
 
+## Cross-building the Windows installer (from macOS/Linux)
+
+PyInstaller cannot cross-compile, so the Windows app ships the python.org embeddable CPython
+3.12.10 (SHA-256 pinned) plus win_amd64 wheels, bundled as `pyruntime/`. Needs the
+`x86_64-pc-windows-msvc` rust target, `cargo-xwin`, NSIS (`makensis`) and LLVM.
+
+    cd backend && uv run python scripts/build_windows_runtime.py   # fills app/src-tauri/winpy/
+    cd ../app && npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc
+
+`src-tauri/tauri.windows.conf.json` is merged automatically for Windows targets (no sidecar, NSIS
+only). Output: `app/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe`.
+The installer is unsigned, so Windows SmartScreen shows a warning ("More info" > "Run anyway").
+At runtime Rust runs `pyruntime\python.exe -I -m mrscholar_backend --data-dir ...` with
+`MRSCHOLAR_CONTENT_DIR`/`MRSCHOLAR_SEED_DIR` pointing into `pyruntime`.
+
 ## Security notes
 
 - Token is never logged and the `backend_info` reply type is not `Debug`.

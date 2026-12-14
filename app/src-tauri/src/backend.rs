@@ -24,7 +24,8 @@ pub enum BackendInfo {
 
 enum ChildHandle {
     Sidecar(CommandChild),
-    #[cfg(debug_assertions)]
+    /// A plain child process: `uv run` from source (debug) or the embedded Windows Python.
+    #[cfg(any(debug_assertions, windows))]
     Dev(std::process::Child),
 }
 
@@ -103,7 +104,7 @@ impl BackendState {
                     log::warn!("killing sidecar failed: {e}");
                 }
             }
-            #[cfg(debug_assertions)]
+            #[cfg(any(debug_assertions, windows))]
             ChildHandle::Dev(mut child) => {
                 kill_tree(child.id());
                 if let Err(e) = child.kill() {
@@ -138,6 +139,15 @@ pub fn start(app: &AppHandle) {
     #[cfg(debug_assertions)]
     if std::env::var("MRSCHOLAR_BACKEND_DEV").as_deref() == Ok("1") {
         return match spawn_dev(app, &data_dir, &state.token) {
+            Ok(handle) => *lock(&state.child) = Some(handle),
+            Err(e) => state.fail(e),
+        };
+    }
+
+    // Windows release: the cross-built app ships an embeddable Python instead of a sidecar.
+    #[cfg(all(windows, not(debug_assertions)))]
+    if let Some(python) = embedded_python(app) {
+        return match spawn_embedded(app, &python, &data_dir, &state.token) {
             Ok(handle) => *lock(&state.child) = Some(handle),
             Err(e) => state.fail(e),
         };
@@ -236,6 +246,13 @@ fn spawn_dev(app: &AppHandle, data_dir: &Path, token: &str) -> Result<ChildHandl
         .map_err(|e| format!("cannot run `uv` in backend/: {e}"))?;
     log::info!("backend started from source (MRSCHOLAR_BACKEND_DEV=1)");
 
+    pump_output(app, &mut child);
+    Ok(ChildHandle::Dev(child))
+}
+
+/// Forward a piped child's stdout (ready line, termination) and stderr (log) to the app state.
+#[cfg(any(debug_assertions, windows))]
+fn pump_output(app: &AppHandle, child: &mut std::process::Child) {
     if let Some(stdout) = child.stdout.take() {
         let handle = app.clone();
         std::thread::spawn(move || {
@@ -253,6 +270,56 @@ fn spawn_dev(app: &AppHandle, data_dir: &Path, token: &str) -> Result<ChildHandl
             }
         });
     }
+}
+
+/// `<resource_dir>/pyruntime/python.exe` when the Windows runtime is bundled.
+#[cfg(all(windows, not(debug_assertions)))]
+fn embedded_python(app: &AppHandle) -> Option<std::path::PathBuf> {
+    let python = app
+        .path()
+        .resource_dir()
+        .ok()?
+        .join("pyruntime")
+        .join("python.exe");
+    python.is_file().then_some(python)
+}
+
+/// Where the embedded runtime keeps built-in content and the university seed, as env vars.
+#[cfg(any(windows, test))]
+fn runtime_env(root: &Path) -> Vec<(&'static str, std::ffi::OsString)> {
+    vec![
+        ("MRSCHOLAR_CONTENT_DIR", root.join("content").into()),
+        ("MRSCHOLAR_SEED_DIR", root.join("data").join("seed").into()),
+    ]
+}
+
+/// Windows release: run the bundled embeddable Python (`python.exe -I -m mrscholar_backend`).
+#[cfg(all(windows, not(debug_assertions)))]
+fn spawn_embedded(
+    app: &AppHandle,
+    python: &Path,
+    data_dir: &Path,
+    token: &str,
+) -> Result<ChildHandle, String> {
+    use std::os::windows::process::CommandExt;
+    use std::process::Stdio;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let root = python.parent().ok_or("bad runtime path")?;
+    let mut cmd = Command::new(python);
+    cmd.args(["-I", "-m", "mrscholar_backend", "--data-dir"])
+        .arg(data_dir)
+        .current_dir(root)
+        .envs(child_env(token, stored_key))
+        .envs(runtime_env(root))
+        .creation_flags(CREATE_NO_WINDOW);
+    let mut child = cmd
+        .stdin(Stdio::piped()) // kept open in `child`; closing it stops the backend
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot start bundled Python: {e}"))?;
+    pump_output(app, &mut child);
     Ok(ChildHandle::Dev(child))
 }
 
@@ -299,6 +366,14 @@ fn kill_tree(pid: u32) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn runtime_env_points_into_runtime_root() {
+        let env = super::runtime_env(std::path::Path::new("rt"));
+        assert_eq!(env[0].0, "MRSCHOLAR_CONTENT_DIR");
+        assert!(std::path::Path::new(&env[0].1).ends_with("content"));
+        assert!(std::path::Path::new(&env[1].1).ends_with("data/seed"));
+    }
+
     use super::*;
 
     #[test]

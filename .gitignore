@@ -39,3 +39,6 @@ data/cache/
 # Tauri generated schemas
 app/src-tauri/gen/
 *.tsbuildinfo
+
+# Windows cross-build Python runtime (backend/scripts/build_windows_runtime.py)
+app/src-tauri/winpy/
