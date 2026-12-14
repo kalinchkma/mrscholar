@@ -4,6 +4,8 @@ import { jsonInit, useApiQuery } from "../lib/hooks";
 import { toIsoDate } from "../lib/format";
 import { buildMailto, dateToFollowUp, findGaps, splitGaps } from "../lib/professors";
 import type { DraftOut, OutreachEmail, Page, Professor, Template } from "../lib/types";
+import { openExternal } from "../lib/safeLink";
+import { inTauri } from "../lib/tauri";
 import { Badge, Button, Card, ErrorBox, Loading, SelectField, TextField } from "./ui";
 
 const TEXTAREA = "w-full min-h-64 rounded-md border border-line bg-surface p-2 font-mono text-sm text-fg";
@@ -139,7 +141,14 @@ export function EmailEditor({ email: initial, professor, onChanged }: { email: O
         <Button disabled={busy || !dirty} onClick={save}>Save changes</Button>
         <Button onClick={() => void copy()}>Copy to clipboard</Button>
         {mailto ? (
-          <a href={mailto} className="inline-flex min-h-9 items-center rounded-md border border-line bg-surface-2 px-3 py-1.5 text-sm font-medium text-fg hover:bg-line/40">
+          <a
+            href={mailto}
+            onClick={(e) => {
+              if (!inTauri()) return;
+              e.preventDefault();
+              void openExternal(mailto).catch(() => undefined);
+            }}
+            className="inline-flex min-h-9 items-center rounded-md border border-line bg-surface-2 px-3 py-1.5 text-sm font-medium text-fg hover:bg-line/40">
             Open in mail app
           </a>
         ) : (

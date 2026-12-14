@@ -2,6 +2,8 @@ import { useState } from "react";
 import { apiJson } from "../lib/api";
 import { useApiQuery, jsonInit } from "../lib/hooks";
 import { formatDateTime, label } from "../lib/format";
+import { ensureNotificationPermission, notificationsEnabled, setNotificationsEnabled } from "../lib/notify";
+import { inTauri } from "../lib/tauri";
 import { applyTheme, storedTheme, type ThemeChoice } from "../lib/theme";
 import type { Page, RunLog, SummaryStats } from "../lib/types";
 import { BackupRestore } from "../components/BackupRestore";
@@ -10,6 +12,7 @@ import { Card, ErrorBox, Loading, PageTitle, SelectField } from "../components/u
 export function SettingsScreen() {
   const [theme, setTheme] = useState<ThemeChoice>(storedTheme);
   const [saveError, setSaveError] = useState<Error | null>(null);
+  const [notifOn, setNotifOn] = useState(notificationsEnabled);
   const stats = useApiQuery<SummaryStats>("/stats/summary");
   const runs = useApiQuery<Page<RunLog>>("/run-log?limit=5");
 
@@ -25,6 +28,12 @@ export function SettingsScreen() {
     }
   }
 
+  async function toggleNotifications(on: boolean) {
+    if (on && inTauri() && !(await ensureNotificationPermission())) return;
+    setNotificationsEnabled(on);
+    setNotifOn(on);
+  }
+
   return (
     <div className="space-y-6">
       <PageTitle>Settings</PageTitle>
@@ -37,6 +46,13 @@ export function SettingsScreen() {
           options={[{ value: "system", label: "Follow my system" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]}
         />
         {saveError && <ErrorBox error={saveError} />}
+      </Card>
+      <Card className="max-w-sm">
+        <label className="flex min-h-9 items-center gap-2">
+          <input type="checkbox" checked={notifOn} onChange={(e) => void toggleNotifications(e.target.checked)} />
+          Desktop notifications
+        </label>
+        <p className="text-sm text-muted">Tells you when a collection run finds new opportunities.</p>
       </Card>
       <Card>
         <h2 className="mb-2 text-lg font-semibold">AI</h2>

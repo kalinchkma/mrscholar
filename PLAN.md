@@ -90,6 +90,8 @@ GitHub Actions: daily public data pack (opportunities + professors) + release bu
 2. Notifications: Telegram, email, or none for now?
 
 ## RESUME HERE
+14:26 Tauri add-ons DONE + hardened (secret_is_set only, app commands gated by capabilities; workflows install libdbus-1-dev). Verifier PASS, security PASS WITH NOTES (LOWs fixed/accepted). Re-checked: clippy clean, cargo 12, vitest 83, build+lint ok. NOW: ask user to commit add-ons. Not run in real window. Next: API-key field in Settings, deadline notifications, custom-source UI, paper sources/PDF, AI tab.
+14:22 COMMITTED cf728fe batch 3 (user approved). User approved 4 add-ons (opener, notification, tray-icon feature, keyring crate; recorded in stack.md). NOW: frontend agent building add-ons (app/src-tauri + app/src). Then verifier + security-reviewer (keychain commands, capabilities), ask commit.
 14:25 gate fix + regression test DONE (test now fails without fix, passes with it; 503 pytest, ruff clean). NOW: ask user to commit batch 3; still waiting on approval of 4 Tauri plugins.
 2026-12-14 13:10: T1 DONE (271 pytest pass, ruff clean, 40 API paths, schema in app/src/lib/api-schema.json). Content DONE (validate.py OK; spot-check 4 URLs: cscuk.fcdo.gov.uk, fulbrightprogram.org, studyinaustralia.gov.au, equator-network.org). Seed still running.
 Batch 2 launched: T2 collection engine (backend collect/ + deps from stack.md), T3 UI shell (app/src, no new deps). After seed reports: loaders+professor directory (backend), then verifier, then commit (user said "build all", commit at batch ends).

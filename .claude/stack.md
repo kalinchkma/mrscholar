@@ -24,3 +24,9 @@ APScheduler 3.11.3 (3.x line), PyInstaller 6.22.3, pytest 9.2.0, ruff 0.17.7.
 - Backend exits when its stdin closes (protects against orphans after force-quit); Rust also kills the process tree on exit (PyInstaller onefile bootloader + child).
 - Keychain: Rust `keyring` crate behind our own Tauri command (no official plugin).
 - Open data: ship only a small derived university dataset (ROR subset + Leiden Open Edition indicators, both CC0, credited). OpenAlex queried via API at runtime and cached, never bundled.
+
+## Desktop add-ons (user approved 2026-12-14 14:20)
+- tauri-plugin-opener 2 (+ @tauri-apps/plugin-opener): open external links in the default browser.
+- tauri-plugin-notification 2 (+ @tauri-apps/plugin-notification): desktop notifications.
+- Tray: Tauri core `tray-icon` feature (no separate plugin).
+- Keychain: `keyring` crate (v3) behind our own Tauri commands, fixed service name "mrscholar".

@@ -1,6 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { getHealth, resetConnection } from "./lib/api";
 import { filtersFromInterest, type OppFilters } from "./lib/filters";
+import { runCollectionNow } from "./lib/collect";
+import { inTauri } from "./lib/tauri";
 import { loadActiveInterest, needsOnboarding } from "./lib/onboarding";
 import { applyTheme, storedTheme } from "./lib/theme";
 import type { InterestProfile } from "./lib/types";
@@ -105,6 +108,21 @@ function Shell({ interest: initialInterest }: { interest: InterestProfile | null
   const [oppId, setOppId] = useState<number | null>(null);
   const [defaults, setDefaults] = useState(() => filtersFromInterest(initialInterest));
   const [filters, setFilters] = useState<OppFilters>(defaults);
+
+  // The tray's "Run collection now" item emits this event.
+  useEffect(() => {
+    if (!inTauri()) return;
+    let off: (() => void) | undefined;
+    let gone = false;
+    void listen("tray-run-collection", () => void runCollectionNow().catch(() => undefined)).then((fn) => {
+      if (gone) fn();
+      else off = fn;
+    });
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, []);
 
   const go = (t: Tab) => {
     setOppId(null);
