@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addValue, buildRows, filterOptions, moveIndex, removeLast, removeValue } from "./multiselect";
+import { addValue, buildRows, filterOptions, moveIndex, removeLast, removeValue, pickSingle, searchQuery, singleAsList, singleLabel } from "./multiselect";
 
 const OPTS = [
   { value: "cs", label: "Computer Science", group: "STEM" },
@@ -36,5 +36,24 @@ describe("multiselect", () => {
     expect(moveIndex(2, 1, 3)).toBe(0);
     expect(moveIndex(0, -1, 3)).toBe(2);
     expect(moveIndex(0, 1, 0)).toBe(-1);
+  });
+  it("single pick replaces the current value and ignores blanks", () => {
+    expect(pickSingle("cs", "bio")).toBe("bio");
+    expect(pickSingle("cs", "  ")).toBe("cs");
+    expect(pickSingle("", " law ")).toBe("law");
+    expect(singleAsList("")).toEqual([]);
+    expect(singleAsList("cs")).toEqual(["cs"]);
+  });
+  it("single label falls back to the raw value", () => {
+    expect(singleLabel(OPTS, "cs")).toBe("Computer Science");
+    expect(singleLabel(OPTS, "42")).toBe("42");
+    expect(singleLabel(OPTS, "")).toBe("");
+  });
+  it("caps and trims the server query", () => {
+    expect(searchQuery("  mit  ")).toBe("mit");
+    expect(searchQuery("x".repeat(150))).toHaveLength(100);
+  });
+  it("skips local filtering for server-side search but still hides selected", () => {
+    expect(buildRows(OPTS, "zzz", ["bio"], false, true).map((r) => (r.kind === "option" ? r.option.value : ""))).toEqual(["cs", "art"]);
   });
 });

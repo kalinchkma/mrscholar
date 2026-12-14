@@ -23,8 +23,10 @@ export function hasExactMatch(options: MsOption[], query: string, selected: stri
 }
 
 /** Flat list of rows shown in the popup: matching options, then an "Add" row when allowed. */
-export function buildRows(options: MsOption[], query: string, selected: string[], allowCustom: boolean): MsRow[] {
-  const rows: MsRow[] = filterOptions(options, query, selected).map((option) => ({ kind: "option", option }));
+export function buildRows(options: MsOption[], query: string, selected: string[], allowCustom: boolean, serverSide = false): MsRow[] {
+  // With server-side search the options already match the query, so only hide the selected ones.
+  const shown = serverSide ? filterOptions(options, "", selected) : filterOptions(options, query, selected);
+  const rows: MsRow[] = shown.map((option) => ({ kind: "option", option }));
   const q = query.trim();
   if (allowCustom && q && !hasExactMatch(options, q, selected)) rows.push({ kind: "custom", value: q });
   return rows;
@@ -51,4 +53,36 @@ export function moveIndex(current: number, delta: number, count: number): number
   if (count <= 0) return -1;
   if (current < 0) return delta > 0 ? 0 : count - 1;
   return (current + delta + count) % count;
+}
+
+/** Longest query sent to a server-side search. */
+export const MAX_SEARCH_QUERY = 100;
+
+/** Query text for a server-side search: trimmed and capped. */
+export const searchQuery = (q: string, max = MAX_SEARCH_QUERY): string => q.trim().slice(0, max);
+
+/** Single-choice pick: the new value replaces the current one. Blank picks leave the value unchanged. */
+export function pickSingle(current: string, v: string): string {
+  const t = v.trim();
+  return t || current;
+}
+
+/** Single-choice value as the array the shared row logic expects. */
+export const singleAsList = (value: string): string[] => (value ? [value] : []);
+
+/** Label shown in a single-select field: the option label, else the raw value, else "". */
+export function singleLabel(options: MsOption[], value: string): string {
+  return options.find((o) => o.value === value)?.label ?? value;
+}
+
+/** Consecutive rows that share a group heading, for one heading per run. */
+export function groupRows(rows: MsRow[]): { heading?: string; rows: MsRow[] }[] {
+  const out: { heading?: string; rows: MsRow[] }[] = [];
+  for (const r of rows) {
+    const heading = r.kind === "option" ? r.option.group : undefined;
+    const last = out[out.length - 1];
+    if (last && last.heading === heading) last.rows.push(r);
+    else out.push({ heading, rows: [r] });
+  }
+  return out;
 }

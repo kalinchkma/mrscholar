@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { apiJson, getHealth, resetConnection } from "./lib/api";
 import { filtersFromInterest, type OppFilters } from "./lib/filters";
+import { useResolvedFilters } from "./lib/useResolvedFilters";
 import { runCollectionNow } from "./lib/collect";
 import { startDeadlineAlerts } from "./lib/deadlineAlerts";
 import { inTauri } from "./lib/tauri";
@@ -186,6 +187,7 @@ function Shell({ interest: initialInterest }: { interest: InterestProfile | null
   const [oppId, setOppId] = useState<number | null>(null);
   const [defaults, setDefaults] = useState(() => filtersFromInterest(initialInterest));
   const [filters, setFilters] = useState<OppFilters>(defaults);
+  useResolvedFilters(filters, setFilters);
 
   // The tray's "Run collection now" item emits this event.
   useEffect(() => {

@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { apiJson } from "../lib/api";
 import { useApiQuery, jsonInit } from "../lib/hooks";
-import { MultiSelect } from "@/components/MultiSelect";
-import { englishTestOf, fundingTypesOf, nationalityOptions, stringOptions, withEnglishTest, type InterestWithFunding } from "../lib/profileOptions";
+import { SearchSelect } from "@/components/SearchSelect";
+import { englishTestOf, fundingTypesOf, nationalityOptions, stringOptions, withEnglishTest, } from "../lib/profileOptions";
 import { useVocabOptions } from "./onboarding/hooks";
-import type { Page, Profile as ProfileT, ProfileIn } from "../lib/types";
+import type { InterestProfile, Page, Profile as ProfileT, ProfileIn } from "../lib/types";
 import { ErrorBox, Loading, PageTitle } from "../components/ui";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -29,7 +29,6 @@ const yearOptions = (current: string) => {
   const y = new Date().getFullYear();
   return [current, ...Array.from({ length: 8 }, (_, i) => String(y + i))].filter((v, i, a) => v !== "" && a.indexOf(v) === i).map((v) => ({ value: v, label: v }));
 };
-const single = (v: string[]): string => v[v.length - 1] ?? "";
 
 function ProfileForm({ initial, onSaved }: { initial: ProfileT; onSaved: () => void }) {
   const vocab = useVocab();
@@ -73,14 +72,14 @@ function ProfileForm({ initial, onSaved }: { initial: ProfileT; onSaved: () => v
   return (
     <form onSubmit={save}>
       <Card className="grid gap-3 border-line p-4 shadow-sm sm:grid-cols-2">
-        <MultiSelect label="Nationality" options={nationalityOptions(vocab)} value={f.nationality ? [f.nationality] : []} onChange={(v) => set("nationality")(single(v))} max={1} allowCustom placeholder="Search countries..." />
-        <MultiSelect label="Current degree" options={stringOptions(vo?.degree_levels)} value={f.degree ? [f.degree] : []} onChange={(v) => set("degree")(single(v))} max={1} allowCustom placeholder="Search degrees..." />
-        <MultiSelect label="English test" options={stringOptions(tests)} value={eng.test ? [eng.test] : []} onChange={(v) => setEng({ ...eng, test: single(v) })} max={1} placeholder="Search tests..." />
+        <SearchSelect label="Nationality" options={nationalityOptions(vocab)} value={f.nationality} onChange={set("nationality")} allowCustom placeholder="Search countries..." />
+        <SearchSelect label="Current degree" options={stringOptions(vo?.degree_levels)} value={f.degree} onChange={set("degree")} allowCustom placeholder="Search degrees..." />
+        <SearchSelect label="English test" options={stringOptions(tests)} value={eng.test} onChange={(v) => setEng({ ...eng, test: v })} placeholder="Search tests..." />
         <Field id="pf-eng-score" label="English test score" type="number" value={eng.score} onChange={(score) => setEng({ ...eng, score })} />
         <Field id="pf-cgpa" label="CGPA" type="number" value={f.cgpa} onChange={set("cgpa")} />
         <Field id="pf-scale" label="CGPA scale" type="number" value={f.cgpa_scale} onChange={set("cgpa_scale")} hint="For example 4 or 5 or 10" />
         <Field id="pf-years" label="Years of experience" type="number" value={f.experience_years} onChange={set("experience_years")} />
-        <MultiSelect label="Planned start year" options={yearOptions(f.start_year)} value={f.start_year ? [f.start_year] : []} onChange={(v) => set("start_year")(single(v))} max={1} allowCustom placeholder="Search years..." />
+        <SearchSelect label="Planned start year" options={yearOptions(f.start_year)} value={f.start_year} onChange={set("start_year")} allowCustom placeholder="Search years..." />
         <div className="sm:col-span-2"><Field id="pf-notes" label="Experience notes" value={f.experience_notes} onChange={set("experience_notes")} /></div>
         <div className="flex items-center gap-3 sm:col-span-2">
           <Button type="submit" disabled={state === "saving"}>Save profile</Button>
@@ -92,7 +91,7 @@ function ProfileForm({ initial, onSaved }: { initial: ProfileT; onSaved: () => v
   );
 }
 
-function InterestForm({ initial, onSaved }: { initial: InterestWithFunding | null; onSaved: () => void }) {
+function InterestForm({ initial, onSaved }: { initial: InterestProfile | null; onSaved: () => void }) {
   const vocab = useVocab();
   const [draft, setDraft] = useState<InterestDraft>({
     types: initial?.opportunity_types ?? [],
@@ -145,7 +144,7 @@ function InterestForm({ initial, onSaved }: { initial: InterestWithFunding | nul
 
 export function ProfileScreen({ onInterestChanged }: { onInterestChanged: () => void }) {
   const profile = useApiQuery<ProfileT>("/profile");
-  const ips = useApiQuery<Page<InterestWithFunding>>("/interest-profiles?active=true&limit=1");
+  const ips = useApiQuery<Page<InterestProfile>>("/interest-profiles?active=true&limit=1");
   return (
     <div>
       <PageTitle>Profile</PageTitle>

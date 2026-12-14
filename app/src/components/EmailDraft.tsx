@@ -6,7 +6,8 @@ import { buildMailto, dateToFollowUp, findGaps, splitGaps } from "../lib/profess
 import type { DraftOut, OutreachEmail, Page, Professor, Template } from "../lib/types";
 import { openExternal } from "../lib/safeLink";
 import { inTauri } from "../lib/tauri";
-import { Badge, Button, Card, ErrorBox, Loading, SelectField, TextField } from "./ui";
+import { SearchSelect } from "./SearchSelect";
+import { Badge, Button, Card, ErrorBox, Loading, TextField } from "./ui";
 
 const TEXTAREA = "w-full min-h-64 rounded-md border border-line bg-surface p-2 font-mono text-sm text-fg";
 
@@ -41,7 +42,7 @@ export function DraftStarter({ professor, onCreated }: { professor: Professor; o
         <p className="text-muted">No email templates yet.</p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
-          <SelectField label="Template" value={key} onChange={setKey} options={items.map((t) => ({ value: t.name, label: t.name }))} any="Choose a template" />
+          <SearchSelect label="Template" value={key} onChange={setKey} options={items.map((t) => ({ value: t.name, label: t.name }))} required placeholder="Choose a template" />
           <TextField label="Follow-up after (days)" type="number" value={days} onChange={setDays} hint="1 to 90" />
         </div>
       )}

@@ -5,7 +5,7 @@ import { refStatus, researchErrorMessage, type CollectionInfo, type RefCheckOut,
 import { Info } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge, Button, Card, Empty, Loading } from "../components/ui";
-import { SingleSelect } from "./research/SingleSelect";
+import { SearchSelect } from "@/components/SearchSelect";
 import { InlineError, Note, TextAreaField } from "./parts";
 
 function TextArea({ id, label, value, onChange, hint }: { id: string; label: string; value: string; onChange: (v: string) => void; hint: string }) {
@@ -98,7 +98,7 @@ function Similarity({ collections }: { collections: CollectionInfo[] }) {
         </Note>
         <TextArea id="draft-text" label="Paste your draft" value={text} onChange={setText} hint="Passages that closely match a paper in your library are listed with a suggestion." />
         <div className="max-w-sm">
-          <SingleSelect label="Compare with" value={cid} onChange={setCid} placeholder="All papers in my library" options={collections.map((c) => ({ value: String(c.id), label: c.name }))} />
+          <SearchSelect label="Compare with" value={cid} onChange={setCid} placeholder="All papers in my library" options={collections.map((c) => ({ value: String(c.id), label: c.name }))} />
         </div>
         <div><Button type="submit" variant="primary" disabled={!text.trim() || busy}>{busy ? "Checking..." : "Check draft"}</Button></div>
       </form>

@@ -10,6 +10,7 @@ import contextlib
 import logging
 import os
 import shutil
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -144,21 +145,6 @@ def _swap_database(engine: Engine, db_path: Path, staged: Path) -> int:
         raise
 
 
-def _pdf_names(folder: Path) -> set[str]:
-    try:
-        return {e.name for e in os.scandir(folder)}
-    except OSError:
-        return set()
-
-
-def _remove_new_pdfs(folder: Path, before: set[str]) -> None:
-    """Delete files that appeared in ``folder`` since ``before`` (PDFs a failed restore added)."""
-    with bk.PDF_LOCK:
-        for name in _pdf_names(folder) - before:
-            with contextlib.suppress(OSError):
-                (folder / name).unlink()
-
-
 @router.post("/restore")
 async def restore_backup(request: Request) -> JSONResponse:
     """Body: the raw ``application/zip`` produced by POST /backup (no multipart dependency)."""
@@ -174,7 +160,7 @@ async def restore_backup(request: Request) -> JSONResponse:
     upload = _temp_path(workdir, ".zip")
     # Staged beside the live file so os.replace is an atomic same-filesystem rename.
     staged = _temp_path(settings.data_dir, ".restore")
-    pdf_stage = Path(tempfile.mkdtemp(prefix="restore-pdfs-", dir=workdir))
+    pdf_stage = Path(tempfile.mkdtemp(prefix=pdfstore.STAGE_PREFIX, dir=workdir))
     try:
         await _receive_body(request, upload)
         try:
@@ -184,20 +170,23 @@ async def restore_backup(request: Request) -> JSONResponse:
         if not await run_in_threadpool(gate.close_and_drain):
             raise HTTPException(status_code=503, detail="server busy, retry shortly")
         papers_dir = pdfstore.folder(settings.data_dir)
-        had_pdfs = _pdf_names(papers_dir)
         try:
-            await run_in_threadpool(bk.install_pdfs, pdf_stage, papers_dir)
+            txn = await run_in_threadpool(bk.install_pdfs, pdf_stage, papers_dir)
         except OSError:
-            await run_in_threadpool(_remove_new_pdfs, papers_dir, had_pdfs)
             raise HTTPException(status_code=500, detail="restore failed; data unchanged") from None
         try:
             version = await run_in_threadpool(
                 _swap_database, request.app.state.engine, settings.db_path, staged
             )
-        except Exception:
-            # The staged PDFs are already in place; drop the ones this restore added.
-            await run_in_threadpool(_remove_new_pdfs, papers_dir, had_pdfs)
-            raise HTTPException(status_code=500, detail="restore failed; data unchanged") from None
+        except BaseException:
+            # Originals go back and the files this restore added are removed.
+            await run_in_threadpool(txn.undo)
+            if isinstance(sys.exc_info()[1], Exception):
+                raise HTTPException(
+                    status_code=500, detail="restore failed; data unchanged"
+                ) from None
+            raise
+        await run_in_threadpool(txn.commit)
         return JSONResponse({"status": "restored", "schema_version": version})
     finally:
         # Always reopen: the drain thread can close the gate even if this request

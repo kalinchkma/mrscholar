@@ -6,7 +6,8 @@ import type { Page } from "../lib/types";
 import { researchErrorMessage, type Analysis, type CollectionInfo, type Counted, type LibraryEntry } from "../lib/research";
 import * as T from "@/components/ui/table";
 import { Trash2 } from "lucide-react";
-import { Badge, Button, Card, Empty, ErrorBox, Loading, SelectField, TextField } from "../components/ui";
+import { SearchSelect } from "@/components/SearchSelect";
+import { Badge, Button, Card, Empty, ErrorBox, Loading, TextField } from "../components/ui";
 import { InlineError, TextAreaField } from "./parts";
 import type { WorkExt } from "../lib/types-research";
 import { AuthorList } from "./ResearchWork";
@@ -149,7 +150,7 @@ export function LibraryTab({ collections, loading, error, reload, onProfessor }:
       ) : (
         <>
           <div className="max-w-sm">
-            <SelectField label="Collection" value={cid} onChange={setPicked} any={null} options={collections.map((c) => ({ value: String(c.id), label: `${c.name} (${c.paper_count})` }))} />
+            <SearchSelect label="Collection" value={cid} onChange={setPicked} required placeholder="Choose a collection" options={collections.map((c) => ({ value: String(c.id), label: `${c.name} (${c.paper_count})` }))} />
           </div>
           <section aria-label="Papers"><h2 className="mb-3 text-base font-semibold">Papers</h2><Papers key={`${cid}-${collections.find((c) => String(c.id) === cid)?.paper_count}`} cid={Number(cid)} onProfessor={onProfessor} /></section>
           <section aria-label="Analysis"><h2 className="mb-3 text-base font-semibold">Analysis</h2><AnalysisView key={`a-${cid}-${collections.find((c) => String(c.id) === cid)?.paper_count}`} cid={Number(cid)} /></section>

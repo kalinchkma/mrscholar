@@ -328,6 +328,7 @@ def test_status_empty(api):
         "found": 0,
         "added": 0,
         "error_type": None,
+        "sources": [],
     }
     assert st["counts"] == {
         "opportunities": 0,
@@ -361,6 +362,55 @@ def test_status_reflects_runs_and_hides_raw_errors(api):
     assert prof["status"] == "error" and prof["error_type"] == "error"
     assert "SECRET123" not in api.get("/automation/status").text
     assert st["kinds"]["trends"]["status"] == "interrupted"
+
+
+def test_one_failing_feed_is_partial_with_per_source_status(api):
+    now = utcnow()
+    with session_of(api) as s:
+        s.add(
+            DiscoveryRun(
+                kind="feeds", target="feed_sedia", status="ok", found=4, added=4, finished_at=now
+            )
+        )
+        s.add(
+            DiscoveryRun(
+                kind="feeds",
+                target="feed_grants_gov",
+                status="skipped",
+                error="no API key configured",
+                finished_at=now,
+            )
+        )
+        s.add(
+            DiscoveryRun(
+                kind="feeds",
+                target="feed_euraxess",
+                status="failed",
+                error="http 403",
+                finished_at=now,
+            )
+        )
+        s.commit()
+    feeds = api.get("/automation/status").json()["kinds"]["feeds"]
+    assert feeds["status"] == "partial" and feeds["error_type"] == "blocked"
+    by_name = {x["name"]: x for x in feeds["sources"]}
+    assert by_name["EU Funding & Tenders"]["status"] == "ok"
+    assert by_name["EURAXESS"] == {"name": "EURAXESS", "status": "failed", "error_type": "blocked"}
+
+
+def test_all_feeds_failing_stays_failed(api):
+    with session_of(api) as s:
+        s.add(
+            DiscoveryRun(
+                kind="feeds",
+                target="feed_euraxess",
+                status="failed",
+                error="http 500",
+                finished_at=utcnow(),
+            )
+        )
+        s.commit()
+    assert api.get("/automation/status").json()["kinds"]["feeds"]["status"] == "failed"
 
 
 def test_error_codes_are_fixed_words():

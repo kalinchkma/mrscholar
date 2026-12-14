@@ -8,6 +8,7 @@ import {
   AUTOMATION_KINDS,
   KIND_LABELS,
   errorMessage,
+  failedSourcesNote,
   fetchStatus,
   pollInterval,
   relativeTime,
@@ -130,7 +131,7 @@ export function AutomationCard() {
                 const ks = status.kinds[k];
                 const Icon = ICONS[k];
                 const state = status.running.includes(k) ? "running" : ks.status;
-                const problem = state === "running" ? null : errorMessage(ks.error_type);
+                const problem = state === "running" ? null : (failedSourcesNote(ks.sources) ?? errorMessage(ks.error_type));
                 return (
                   <li key={k} className="flex flex-wrap items-center gap-x-3 gap-y-1 p-3">
                     <Icon className="size-5 shrink-0 text-muted" aria-hidden="true" />

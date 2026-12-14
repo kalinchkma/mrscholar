@@ -195,12 +195,37 @@ def error_code(status: str, error: str | None) -> str | None:
         ("robots", "blocked"),
         ("unreachable", "unreachable"),
         ("network", "network"),
+        ("http 403", "blocked"),
+        ("http 401", "blocked"),
         ("http ", "http_error"),
         ("unexpected", "internal"),
     ):
         if needle in e:
             return code
     return "error"
+
+
+FEED_LABELS = {
+    "feed_sedia": "EU Funding & Tenders",
+    "feed_grants_gov": "Grants.gov",
+    "feed_euraxess": "EURAXESS",
+}
+
+
+def _feed_sources(rows: list[DiscoveryRun]) -> list[dict]:
+    """Latest run of each feed connector: its label, status and a fixed error code."""
+    latest: dict[str, DiscoveryRun] = {}
+    for r in rows:  # newest first
+        if r.target in FEED_LABELS and r.target not in latest:
+            latest[r.target] = r
+    return [
+        {
+            "name": FEED_LABELS[key],
+            "status": "interrupted" if r.status == "running" else r.status,
+            "error_type": error_code(r.status, r.error),
+        }
+        for key, r in latest.items()
+    ]
 
 
 def _kind_status(session: Session, kind: str, running: bool) -> dict:
@@ -219,6 +244,7 @@ def _kind_status(session: Session, kind: str, running: bool) -> dict:
             "found": 0,
             "added": 0,
             "error_type": None,
+            "sources": [],
         }
     # One bootstrap writes several rows (a feed or a university each): sum the latest burst.
     rows = session.exec(
@@ -239,7 +265,11 @@ def _kind_status(session: Session, kind: str, running: bool) -> dict:
         status = next((s for s in _SEVERITY if s in seen), seen[0])
         if status == "skipped" and "ok" in seen:
             status = "ok"
+        # One failing source among working ones is a partial success, not a blanket failure.
+        if status in ("error", "failed") and "ok" in seen:
+            status = "partial"
     bad = next((r for r in rows if r.status not in ("ok", "running", "skipped")), None)
+    sources = _feed_sources(rows) if db_kind == "feeds" else []
     return {
         "last_started": latest.started_at.isoformat() + "Z",
         "last_finished": (max(finished).isoformat() + "Z") if finished else None,
@@ -247,6 +277,7 @@ def _kind_status(session: Session, kind: str, running: bool) -> dict:
         "found": sum(r.found for r in rows),
         "added": sum(r.added for r in rows),
         "error_type": error_code(bad.status, bad.error) if bad is not None else None,
+        "sources": sources,
     }
 
 

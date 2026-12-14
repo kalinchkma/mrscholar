@@ -136,6 +136,14 @@ html {
   font-size: 14px;
 }
 
+/* Desktop shell: the window never scrolls; only the content panes do. */
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+}
+
 @layer base {
   * {
     border-color: var(--c-line);

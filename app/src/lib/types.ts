@@ -97,6 +97,8 @@ export interface InterestProfileIn {
   tiers: string[];
   free_only: boolean;
   funding_need: FundingNeed;
+  /** Source of truth for funding; older stored profiles may lack it. */
+  funding_types?: string[];
 }
 export interface InterestProfile extends InterestProfileIn {
   id: number;

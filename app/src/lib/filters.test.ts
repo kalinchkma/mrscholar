@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_FILTERS, countActiveFilters, filtersFromInterest, filtersToQuery } from "./filters";
+import { EMPTY_FILTERS, countActiveFilters, filtersFromInterest, filtersToQuery, resolveFilters } from "./filters";
 import type { InterestProfile } from "./types";
 
 describe("filtersToQuery", () => {
@@ -37,5 +37,29 @@ describe("filtersFromInterest", () => {
   });
   it("returns empty filters without a profile", () => {
     expect(filtersFromInterest(null)).toEqual(EMPTY_FILTERS);
+  });
+});
+
+describe("resolveFilters", () => {
+  const vocab = {
+    fields: [{ id: 3, name: "Computer science", subfields: [{ id: 9, name: "Machine learning" }] }],
+    countries: [{ code: "DE", name: "Germany" }],
+  };
+  const names = { ...EMPTY_FILTERS, fields: ["computer science", "Machine learning", "Nope"], countries: ["Germany", "Atlantis"] };
+
+  it("maps names to ids/codes and drops unknowns", () => {
+    const r = resolveFilters(names, vocab);
+    expect(r.fields).toEqual(["f:3", "s:9"]);
+    expect(r.countries).toEqual(["DE"]);
+    const q = filtersToQuery(r);
+    expect(q).toContain("countries=DE");
+    expect(q).toContain("field_ids=3");
+  });
+
+  it("is idempotent and keeps already-resolved picks", () => {
+    const r = resolveFilters(names, vocab);
+    expect(resolveFilters(r, vocab)).toBe(r);
+    const picked = { ...EMPTY_FILTERS, fields: ["f:5"], countries: ["fr"] };
+    expect(resolveFilters(picked, vocab).fields).toEqual(["f:5"]);
   });
 });

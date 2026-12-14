@@ -107,8 +107,4 @@ GitHub Actions: daily public data pack (opportunities + professors) + release bu
 2. Notifications: Telegram, email, or none for now?
 
 ## RESUME HERE
-16:12 Batch 8: 8W (window/titlebar/logo), 8G (Guide), 8B (backend: 854 pytest, multi-value filters, /vocab/options, /facets/*, /universities/search, /targets/universities/preview, interest-profile funding_types + migration 0006) all DONE, uncommitted.
-Planner added app/src/lib/choices.ts(+test: buildQuery, facetOptions, enumOptions) and removed duplicate sidebar Logo in App.tsx.
-Security review of backend+shell: PASS (1 pre-existing LOW: opener allow-list any http(s) URL). 8F1, 8F2, 8F3 DONE (181 vitest; planner switched remaining gold buttons). Batch verifier RUNNING.
-Next: batch verifier (backend pytest/ruff/openapi; app tsc/lint/vitest/build; cargo clippy/test) + security-reviewer (new endpoints api/multi.py, facets.py, universities search, targets preview, migration 0006, window capabilities) -> commit -> clean run-head scratch copies, checkout new commit, relaunch.
-Prior commits: d017a0e batch 7, 29557ac retheme. Open: backup restore LOW, window centring check, feeds "Failed" on Home, Sources Built-in badge, nationalities multi (follow-up), normalise stored country/fields.
+16:50 Batch 9 agents ALL DONE (9A SearchSelect/onQuery, 9B useResolvedFilters, 9C feeds partial status + sources[] (EURAXESS 403 external block), 9D transactional PDF restore) + planner fix: html/body/#root overflow hidden, Guide TOC max-h calc(100vh-6rem). 860 pytest, 187+ vitest. Verifier + security review running -> commit locally on pass -> reset run-head to new commit, stop bi7fzihdq, relaunch. Then: Sources Built-in badge, eyebrow labels, AlertDialog confirms, AI Advisor. Ask user: EURAXESS 403 (official export vs disable); SEDIA only 1 item (check).

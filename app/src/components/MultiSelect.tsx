@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type KeyboardEvent } from "react";
 import { ChevronsUpDown, X } from "lucide-react";
-import { addValue, buildRows, removeLast, removeValue, type MsOption } from "@/lib/multiselect";
+import { addValue, buildRows, groupRows, removeLast, searchQuery, MAX_SEARCH_QUERY, removeValue, type MsOption } from "@/lib/multiselect";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -15,33 +15,32 @@ export type MultiSelectProps = {
   allowCustom?: boolean;
   placeholder?: string;
   max?: number;
+  /** Called with the typed text (trimmed, capped) so the caller can search on the server; options then are not filtered locally. */
+  onQuery?: (q: string) => void;
+  /** Shows a searching hint while options are being fetched. */
+  loading?: boolean;
 };
 
-export function MultiSelect({ label, options, value, onChange, allowCustom = false, placeholder, max }: MultiSelectProps) {
+export function MultiSelect({ label, options, value, onChange, allowCustom = false, placeholder, max, onQuery, loading = false }: MultiSelectProps) {
   const id = useId();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
 
-  const rows = useMemo(() => buildRows(options, query, value, allowCustom), [options, query, value, allowCustom]);
+  const rows = useMemo(() => buildRows(options, query, value, allowCustom, onQuery !== undefined), [options, query, value, allowCustom, onQuery]);
   const full = max !== undefined && value.length >= max;
   const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
 
-  // Consecutive rows that share a group heading go into one CommandGroup.
-  const groups = useMemo(() => {
-    const out: { heading?: string; rows: typeof rows }[] = [];
-    for (const r of rows) {
-      const heading = r.kind === "option" ? r.option.group : undefined;
-      const last = out[out.length - 1];
-      if (last && last.heading === heading) last.rows.push(r);
-      else out.push({ heading, rows: [r] });
-    }
-    return out;
-  }, [rows]);
+  const groups = useMemo(() => groupRows(rows), [rows]);
+
+  function changeQuery(q: string) {
+    setQuery(q);
+    onQuery?.(searchQuery(q));
+  }
 
   function add(v: string) {
     const next = addValue(value, v, max);
     onChange(next);
-    setQuery("");
+    changeQuery("");
     if (max !== undefined && next.length >= max) setOpen(false);
   }
 
@@ -75,7 +74,7 @@ export function MultiSelect({ label, options, value, onChange, allowCustom = fal
         open={open && !full}
         onOpenChange={(o) => {
           setOpen(o);
-          if (!o) setQuery("");
+          if (!o) changeQuery("");
         }}
       >
         <PopoverTrigger asChild>
@@ -97,11 +96,13 @@ export function MultiSelect({ label, options, value, onChange, allowCustom = fal
             <CommandInput
               placeholder={allowCustom ? "Search or type to add..." : "Search..."}
               value={query}
-              onValueChange={setQuery}
+              onValueChange={changeQuery}
+              maxLength={MAX_SEARCH_QUERY}
               onKeyDown={onKeyDown}
             />
             <CommandList>
-              {rows.length === 0 && <p className="py-6 text-center text-sm text-muted">No matches</p>}
+              {loading && <p role="status" className="px-3 py-2 text-xs text-muted">Searching...</p>}
+              {!loading && rows.length === 0 && <p className="py-6 text-center text-sm text-muted">No matches</p>}
               {groups.map((g, gi) => (
                 <CommandGroup key={`${g.heading ?? ""}:${gi}`} heading={g.heading}>
                   {g.rows.map((r) => (

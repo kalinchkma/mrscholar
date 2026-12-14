@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const apiFetch = vi.fn();
 vi.mock("./api", async (orig) => ({ ...(await orig<typeof import("./api")>()), apiFetch: (...a: unknown[]) => apiFetch(...a) }));
 
-import { errorMessage, pollInterval, relativeTime, runBootstrap, statusLabel, statusTone, type AutomationStatus } from "./automation";
+import { errorMessage, failedSourcesNote, pollInterval, relativeTime, runBootstrap, statusLabel, statusTone, type AutomationStatus } from "./automation";
 
 const now = new Date("2026-12-14T12:00:00Z");
 const ago = (s: number) => new Date(now.getTime() - s * 1000).toISOString();
@@ -62,5 +62,18 @@ describe("runBootstrap", () => {
   it("throws on failure", async () => {
     apiFetch.mockResolvedValue(new Response(null, { status: 500 }));
     await expect(runBootstrap()).rejects.toThrow(/500/);
+  });
+});
+
+describe("failedSourcesNote", () => {
+  it("names the failed source and skips working ones", () => {
+    const note = failedSourcesNote([
+      { name: "EU Funding & Tenders", status: "ok", error_type: null },
+      { name: "EURAXESS", status: "failed", error_type: "blocked" },
+    ]);
+    expect(note).toContain("EURAXESS:");
+    expect(note).not.toContain("EU Funding");
+    expect(failedSourcesNote([{ name: "A", status: "ok", error_type: null }])).toBeNull();
+    expect(failedSourcesNote(undefined)).toBeNull();
   });
 });

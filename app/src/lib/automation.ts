@@ -5,6 +5,11 @@ export const AUTOMATION_KINDS: AutomationKind[] = ["feeds", "universities", "pro
 export type AutomationState = "never" | "running" | "ok" | "error" | "failed" | "partial" | "skipped" | "interrupted";
 
 /** Mirrors the /automation/status response. */
+export interface SourceStatus {
+  name: string;
+  status: AutomationState;
+  error_type: string | null;
+}
 export interface KindStatus {
   last_started: string | null;
   last_finished: string | null;
@@ -12,6 +17,8 @@ export interface KindStatus {
   found: number | null;
   added: number | null;
   error_type: string | null;
+  /** Per-source results (feeds only); absent or empty for other kinds. */
+  sources?: SourceStatus[];
 }
 export interface AutomationStatus {
   kinds: Record<AutomationKind, KindStatus>;
@@ -75,6 +82,13 @@ const ERROR_MESSAGES: Record<string, string> = {
 export function errorMessage(errorType: string | null | undefined): string | null {
   if (!errorType) return null;
   return ERROR_MESSAGES[errorType] ?? ERROR_MESSAGES.error;
+}
+
+/** For a partly done run: which sources failed and why, e.g. "EURAXESS: The site does not allow...". */
+export function failedSourcesNote(sources: SourceStatus[] | undefined): string | null {
+  const bad = (sources ?? []).filter((x) => x.status === "failed" || x.status === "error");
+  if (!bad.length) return null;
+  return bad.map((x) => `${x.name}: ${errorMessage(x.error_type) ?? ERROR_MESSAGES.error}`).join(" ");
 }
 
 /** "just now", "5 minutes ago", "2 days ago", or "never". `now` is injectable for tests. */

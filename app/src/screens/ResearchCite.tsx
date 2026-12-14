@@ -5,12 +5,12 @@ import {
   CITATION_STYLES, citationExportPath, exportFallbackName, researchErrorMessage,
   type CitationStyle, type CollectionInfo, type FormatOut, type ImportOut,
 } from "../lib/research";
-import { Button, Card, Empty, Loading, SelectField } from "../components/ui";
+import { Button, Card, Empty, Loading } from "../components/ui";
 import { DownloadButton } from "../components/DownloadButton";
 import { Separator } from "@/components/ui/separator";
 import { Check, Copy } from "lucide-react";
 import { InlineError, TextAreaField } from "./parts";
-import { SingleSelect } from "./research/SingleSelect";
+import { SearchSelect } from "@/components/SearchSelect";
 
 function CopyButton({ text }: { text: string }) {
   const [state, setState] = useState<"idle" | "done" | "failed">("idle");
@@ -76,7 +76,7 @@ export function CiteTab({ collections, onImported }: { collections: CollectionIn
       {collections.length === 0 && <Empty>Create a collection in the Library tab first. Citations are made from the papers in a collection.</Empty>}
       {collections.length > 0 && (
         <Card className="flex flex-col gap-3">
-          <div className="max-w-sm"><SelectField label="Collection" value={cid} onChange={setPicked} any={null} options={options} /></div>
+          <div className="max-w-sm"><SearchSelect label="Collection" value={cid} onChange={setPicked} options={options} required placeholder="Choose a collection" /></div>
           <section aria-label="Export" className="flex flex-wrap items-center gap-3">
             <h2 className="text-base font-semibold">Export</h2>
             <DownloadButton path={citationExportPath("bibtex", Number(cid))} fallbackName={exportFallbackName("bibtex")}>Download BibTeX</DownloadButton>
@@ -86,7 +86,7 @@ export function CiteTab({ collections, onImported }: { collections: CollectionIn
             <Separator />
             <h2 className="text-base font-semibold">Formatted references</h2>
             <div className="flex flex-wrap items-end gap-2">
-              <div className="min-w-48"><SingleSelect label="Style" value={style} onChange={(v) => setStyle(v as CitationStyle | "")} options={CITATION_STYLES} placeholder="Choose a style" /></div>
+              <div className="min-w-48"><SearchSelect label="Style" value={style} onChange={(v) => setStyle(v as CitationStyle | "")} options={CITATION_STYLES} placeholder="Choose a style" /></div>
               <Button variant="primary" disabled={busy || !style} onClick={() => void format()}>{busy ? "Formatting..." : "Format references"}</Button>
               {refs && refs.items.length > 0 && <CopyButton text={refs.items.map((i) => i.text).join("\n\n")} />}
             </div>

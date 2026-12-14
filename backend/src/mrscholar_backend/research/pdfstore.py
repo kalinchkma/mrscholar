@@ -9,6 +9,7 @@ import hashlib
 import os
 import re
 import secrets
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -19,6 +20,10 @@ MAX_PDF_BYTES = 50 * 1024 * 1024
 MAGIC = b"%PDF-"
 DOI_SCAN_BYTES = 2 * 1024 * 1024
 FOLDER = "papers"
+ROLLBACK_PREFIX = ".restore-rollback-"
+STAGE_PREFIX = "restore-pdfs-"
+_ROLLBACK_DIR = re.compile(r"\.restore-rollback-[0-9a-f]{16}")
+_STAGE_DIR = re.compile(r"restore-pdfs-[A-Za-z0-9_]+")
 _TMP_NAME = re.compile(r"\.incoming-[0-9a-f]{16}\.tmp")
 _SHA = re.compile(r"[0-9a-f]{64}")
 _DOI_RAW = re.compile(rb"10\.\d{4,9}/[-._;()/:A-Za-z0-9]{1,150}")
@@ -146,6 +151,7 @@ def sweep_incoming(data_dir: Path, min_age_seconds: float = 60.0) -> int:
     ``min_age_seconds`` are kept. Returns the number of files removed.
     """
     removed = 0
+    recover_restore_leftovers(data_dir)
     try:
         entries = list(os.scandir(folder(data_dir)))
     except OSError:
@@ -163,3 +169,48 @@ def sweep_incoming(data_dir: Path, min_age_seconds: float = 60.0) -> int:
         except OSError:
             continue
     return removed
+
+
+def recover_restore_leftovers(data_dir: Path, min_age_seconds: float = 60.0) -> int:
+    """Finish or undo a restore that was interrupted by a crash. Call once at startup.
+
+    Files in a ``.restore-rollback-*`` directory are the originals the restore had moved aside:
+    they go back to ``papers/`` (content-addressed, so this is safe even if the restore had
+    already committed). Leftover ``restore-pdfs-*`` staging dirs under ``tmp/`` are deleted.
+    Only names this code creates are touched, never symlinks. Returns the number of
+    originals restored.
+    """
+    restored = 0
+    papers = folder(data_dir)
+    try:
+        entries = list(os.scandir(papers))
+    except OSError:
+        entries = []
+    for entry in entries:
+        try:
+            if not (_ROLLBACK_DIR.fullmatch(entry.name) and entry.is_dir(follow_symlinks=False)):
+                continue
+            for f in os.scandir(entry.path):
+                m = re.fullmatch(r"([0-9a-f]{64})\.pdf", f.name)
+                if m and f.is_file(follow_symlinks=False):
+                    os.replace(f.path, papers / f.name)
+                    restored += 1
+            shutil.rmtree(entry.path, ignore_errors=True)
+        except OSError:
+            continue
+    cutoff = time.time() - min_age_seconds
+    try:
+        tmp_entries = list(os.scandir(data_dir / "tmp"))
+    except OSError:
+        return restored
+    for entry in tmp_entries:
+        try:
+            if (
+                _STAGE_DIR.fullmatch(entry.name)
+                and entry.is_dir(follow_symlinks=False)
+                and entry.stat(follow_symlinks=False).st_mtime <= cutoff
+            ):
+                shutil.rmtree(entry.path, ignore_errors=True)
+        except OSError:
+            continue
+    return restored

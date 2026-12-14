@@ -20,7 +20,7 @@ from sqlalchemy import create_engine
 
 from .. import __version__
 from ..migrations import latest_version, migrate
-from ..research.pdfstore import MAGIC, MAX_PDF_BYTES, PDF_LOCK
+from ..research.pdfstore import MAGIC, MAX_PDF_BYTES, PDF_LOCK, ROLLBACK_PREFIX
 
 DB_NAME = "mrscholar.sqlite"
 MANIFEST_NAME = "manifest.json"
@@ -206,22 +206,68 @@ def _extract_pdf(zf: zipfile.ZipFile, name: str, sha: str, stage: Path | None) -
     return written
 
 
-def install_pdfs(stage: Path, papers_dir: Path) -> int:
-    """Move validated PDFs from ``stage`` into ``papers_dir``; existing files are kept."""
+def install_pdfs(stage: Path, papers_dir: Path) -> "PdfInstall":
+    """Move validated PDFs from ``stage`` into ``papers_dir`` transactionally.
+
+    A file that would be overwritten is first moved to a rollback directory inside ``papers_dir``.
+    Call ``commit()`` on success or ``undo()`` on any failure (undo is also used internally if
+    this function itself fails part way).
+    """
     papers_dir.mkdir(parents=True, exist_ok=True)
-    moved = 0
-    with PDF_LOCK:  # a concurrent release must not delete a file that is being restored
-        for e in os.scandir(stage):
-            if not (_PDF_FILE.fullmatch(e.name) and e.is_file(follow_symlinks=False)):
-                continue
-            final = papers_dir / e.name
-            if final.exists():
-                continue
-            tmp = papers_dir / f".incoming-{secrets.token_hex(8)}.tmp"
-            shutil.move(e.path, tmp)
+    txn = PdfInstall(papers_dir)
+    try:
+        with PDF_LOCK:  # a concurrent release must not delete a file that is being restored
+            for e in os.scandir(stage):
+                if not (_PDF_FILE.fullmatch(e.name) and e.is_file(follow_symlinks=False)):
+                    continue
+                txn.place(Path(e.path), e.name)
+    except BaseException:
+        txn.undo()
+        raise
+    return txn
+
+
+class PdfInstall:
+    """Undo log for a restore's PDF changes."""
+
+    def __init__(self, papers_dir: Path) -> None:
+        self.papers_dir = papers_dir
+        self.rollback_dir = papers_dir / f"{ROLLBACK_PREFIX}{secrets.token_hex(8)}"
+        self.added: list[str] = []
+        self.replaced: list[str] = []
+
+    def place(self, src: Path, name: str) -> None:
+        final = self.papers_dir / name
+        tmp = self.papers_dir / f".incoming-{secrets.token_hex(8)}.tmp"
+        shutil.move(src, tmp)
+        try:
+            if os.path.lexists(final):
+                self.rollback_dir.mkdir(exist_ok=True)
+                os.replace(final, self.rollback_dir / name)
+                self.replaced.append(name)
+            else:
+                self.added.append(name)
             os.replace(tmp, final)
-            moved += 1
-    return moved
+        except BaseException:
+            with contextlib.suppress(OSError):
+                tmp.unlink()
+            raise
+
+    def commit(self) -> None:
+        shutil.rmtree(self.rollback_dir, ignore_errors=True)
+
+    def undo(self) -> None:
+        """Put originals back and remove files this restore added. Never raises."""
+        with PDF_LOCK:
+            for name in self.added:
+                with contextlib.suppress(OSError):
+                    (self.papers_dir / name).unlink()
+            for name in self.replaced:
+                with contextlib.suppress(OSError):
+                    os.replace(self.rollback_dir / name, self.papers_dir / name)
+            self.added = []
+            self.replaced = []
+            shutil.rmtree(self.rollback_dir, ignore_errors=True)
 
 
 def _read_manifest(zf: zipfile.ZipFile) -> dict:

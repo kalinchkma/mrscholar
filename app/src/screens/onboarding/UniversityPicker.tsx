@@ -1,14 +1,12 @@
 import { useMemo, useState } from "react";
 import { MultiSelect } from "@/components/MultiSelect";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import type { UniversityHit } from "@/lib/choices";
-import { MAX_QUERY, universityOptions } from "@/lib/profileOptions";
+import { universityOptions } from "@/lib/profileOptions";
 import { useDebounced, useUniversitySearch } from "./hooks";
 
 /**
- * Pick universities by searching the server (debounced). `selected` holds university ids as strings;
- * `initial` lets already-chosen universities show their names.
+ * Pick universities in one control: the text typed in the field drives a debounced server search.
+ * `selected` holds university ids as strings; `initial` lets already-chosen universities show their names.
  */
 export function UniversityPicker({
   label, selected, onChange, initial = [], countries = [], max = 200,
@@ -24,18 +22,11 @@ export function UniversityPicker({
     setSeen([...seen, ...hits]);
     onChange(ids);
   };
-  const inputId = `uni-search-${label.replace(/\W+/g, "-").toLowerCase()}`;
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={inputId}>Search universities by name</Label>
-        <Input id={inputId} value={q} maxLength={MAX_QUERY} onChange={(e) => setQ(e.target.value)} placeholder="Type a name, then pick from the list below" />
-        <span role="status" className="text-xs text-muted">
-          {loading ? "Searching..." : error ? "Could not search right now. Try again in a moment." : `${hits.length} found`}
-        </span>
-      </div>
-      <MultiSelect label={label} options={options} value={selected} onChange={change} max={max} placeholder="Choose universities..." />
+    <div className="flex flex-col gap-1.5">
+      <MultiSelect label={label} options={options} value={selected} onChange={change} max={max} onQuery={setQ} loading={loading} placeholder="Choose universities..." />
+      {error && <span role="status" className="text-xs text-muted">Could not search right now. Try again in a moment.</span>}
     </div>
   );
 }

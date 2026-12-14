@@ -90,7 +90,7 @@ function Directory({ onOpen }: { onOpen: (id: number) => void }) {
     <div className="flex flex-col gap-4">
       <Card>
         <form role="search" aria-label="Find professors" className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (discoverIn && !busy) void discover(); }}>
-          <UniversityPicker label="University" value={uniIds} onChange={setUniIds} max={1} />
+          <UniversityPicker label="University" value={uniIds} onChange={setUniIds} single />
           <MultiSelect label="Research topics" options={topicChoices} value={topics} onChange={setTopics} allowCustom placeholder="Search or add topics..." />
           <div className="flex items-center gap-3 sm:col-span-2">
             <Button type="submit" variant="primary" disabled={!discoverIn || busy}>{busy ? "Searching, this can take a minute..." : "Find professors"}</Button>

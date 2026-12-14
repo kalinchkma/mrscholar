@@ -1656,6 +1656,14 @@
             ],
             "title": "Last Started"
           },
+          "sources": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SourceStatus"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -6328,6 +6336,36 @@
           "created_at"
         ],
         "title": "SourceRead",
+        "type": "object"
+      },
+      "SourceStatus": {
+        "properties": {
+          "error_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Type"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "error_type"
+        ],
+        "title": "SourceStatus",
         "type": "object"
       },
       "StatusOut": {

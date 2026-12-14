@@ -302,3 +302,89 @@ def test_gate_reopens_when_restore_fails_after_closing(client, monkeypatch):
         restore(client, archive)
     assert not gate.closed
     assert client.get("/opportunities").status_code == 200
+
+
+def _pdf(body: bytes) -> tuple[str, bytes]:
+    import hashlib
+
+    data = b"%PDF-1.4\n" + body
+    return hashlib.sha256(data).hexdigest(), data
+
+
+def _restore_archive(tmp_path, pdfs: dict[str, bytes]) -> bytes:
+    members = {bk.DB_NAME: valid_db_bytes(tmp_path), bk.MANIFEST_NAME: manifest()}
+    members.update({f"papers/{sha}.pdf": data for sha, data in pdfs.items()})
+    return zip_bytes(members)
+
+
+def _no_restore_dirs(data_dir) -> None:
+    assert not [p for p in (data_dir / "papers").iterdir() if p.name.startswith(".restore-")]
+    assert not [p for p in (data_dir / "tmp").iterdir() if p.name.startswith("restore-pdfs-")]
+
+
+def test_db_swap_failure_restores_overwritten_and_removes_added_pdfs(client, tmp_path, monkeypatch):
+    from mrscholar_backend.api import backup as api_backup
+
+    data_dir = tmp_path / "data"
+    papers = data_dir / "papers"
+    papers.mkdir(parents=True, exist_ok=True)
+    old_sha, old_data = _pdf(b"old")
+    new_sha, new_data = _pdf(b"new")
+    live = papers / f"{old_sha}.pdf"
+    live.write_bytes(b"%PDF-LOCAL-DIFFERENT-BYTES")  # same name, other content
+    before = live.read_bytes()
+    archive = _restore_archive(tmp_path, {old_sha: old_data, new_sha: new_data})
+
+    def boom(_engine):
+        raise RuntimeError("migration exploded")
+
+    monkeypatch.setattr(api_backup, "init_db", boom)
+    assert restore(client, archive).status_code == 500
+    assert live.read_bytes() == before
+    assert not (papers / f"{new_sha}.pdf").exists()
+    _no_restore_dirs(data_dir)
+
+
+def test_successful_restore_leaves_no_staging_or_rollback_dirs(client, tmp_path):
+    data_dir = tmp_path / "data"
+    papers = data_dir / "papers"
+    papers.mkdir(parents=True, exist_ok=True)
+    sha, data = _pdf(b"one")
+    (papers / f"{sha}.pdf").write_bytes(b"%PDF-stale")
+    assert restore(client, _restore_archive(tmp_path, {sha: data})).status_code == 200
+    assert (papers / f"{sha}.pdf").read_bytes() == data
+    _no_restore_dirs(data_dir)
+
+
+def test_restore_pdf_traversal_names_rejected(client, tmp_path):
+    sha, data = _pdf(b"x")
+    base = {bk.DB_NAME: valid_db_bytes(tmp_path), bk.MANIFEST_NAME: manifest()}
+    for bad in (
+        f"papers/../{sha}.pdf",
+        f"/papers/{sha}.pdf",
+        f"papers/{sha}\x00.pdf",
+        f"papers/sub/{sha}.pdf",
+    ):
+        assert restore(client, zip_bytes({**base, bad: data})).status_code == 422
+    assert not (tmp_path / f"{sha}.pdf").exists()
+
+
+def test_startup_sweep_recovers_crash_leftover_rollback_dir(tmp_path):
+    from mrscholar_backend.research import pdfstore
+
+    papers = tmp_path / "papers"
+    rb = papers / ".restore-rollback-0123456789abcdef"
+    rb.mkdir(parents=True)
+    sha, data = _pdf(b"orig")
+    (rb / f"{sha}.pdf").write_bytes(data)
+    (rb / "not-a-hash.txt").write_bytes(b"ignored")
+    (papers / f"{sha}.pdf").write_bytes(b"%PDF-half-written")
+    stage = tmp_path / "tmp" / "restore-pdfs-abc_123"
+    stage.mkdir(parents=True)
+    import os
+
+    os.utime(stage, (1, 1))
+    pdfstore.sweep_incoming(tmp_path)
+    assert (papers / f"{sha}.pdf").read_bytes() == data
+    assert not rb.exists()
+    assert not stage.exists()

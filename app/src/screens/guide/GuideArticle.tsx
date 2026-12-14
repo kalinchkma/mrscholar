@@ -68,12 +68,12 @@ export function GuideLayout({ guides, id, onPick }: { guides: Guide[]; id: strin
 
   const jump = (sid: string) => {
     setActive(`${id}/${sid}`);
-    document.getElementById(`${id}-${sid}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById(`${id}-${sid}`)?.scrollIntoView({ behavior: "smooth", block: "start", inline: "nearest" });
   };
 
   return (
     <div className="grid items-start gap-6 min-[1100px]:grid-cols-[17rem_minmax(0,1fr)] min-[1100px]:gap-10">
-      <aside className="min-[1100px]:sticky min-[1100px]:top-4 min-[1100px]:max-h-[calc(100vh-2rem)] min-[1100px]:overflow-y-auto min-[1100px]:pr-2">
+      <aside className="min-[1100px]:sticky min-[1100px]:top-4 min-[1100px]:max-h-[calc(100vh-6rem)] min-[1100px]:overflow-y-auto min-[1100px]:overscroll-contain min-[1100px]:pr-2">
         <GuideToc guides={guides} activeId={id} onPick={onPick} sections={parsed.sections} activeSection={active?.startsWith(`${id}/`) ? active.slice(id.length + 1) : null} onSection={jump} />
       </aside>
       <article className="flex max-w-[760px] min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`}>

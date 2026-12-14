@@ -7,6 +7,7 @@ import { enumOptions, facetOptions, mergeOptions } from "../lib/choices";
 import { professorPatchBody } from "../lib/peopleOptions";
 import { topicOptions } from "../lib/vocab";
 import { MultiSelect } from "@/components/MultiSelect";
+import { SearchSelect } from "@/components/SearchSelect";
 import { useProfessorFacets, useVocabData, useVocabOptions } from "./professors/useChoices";
 import type { DraftOut, OutreachEmail, Page, Paper, Professor, ScanOut, Signal } from "../lib/types";
 import { DraftStarter, EmailEditor } from "../components/EmailDraft";
@@ -164,8 +165,8 @@ function ContactForm({ professor, onSaved }: { professor: Professor; onSaved: ()
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <TextField label="Email (only if public)" type="email" value={email} onChange={setEmail} />
         <TextField label="Lab page URL" value={labUrl} onChange={setLabUrl} hint="Starts with http:// or https://" />
-        <MultiSelect label="Position" options={facetOptions(facets?.positions)} value={position} onChange={setPosition} max={1} allowCustom placeholder="Choose or type a position" />
-        <MultiSelect label="Taking students" options={enumOptions(vocabOpts?.accepting_statuses ?? Object.keys(ACCEPTING_LABEL))} value={accepting} onChange={setAccepting} max={1} placeholder="Choose a status" />
+        <SearchSelect label="Position" options={facetOptions(facets?.positions)} value={position[0] ?? ""} onChange={(v) => setPosition(v ? [v] : [])} allowCustom placeholder="Choose or type a position" />
+        <SearchSelect label="Taking students" options={enumOptions(vocabOpts?.accepting_statuses ?? Object.keys(ACCEPTING_LABEL))} value={accepting[0] ?? ""} onChange={(v) => setAccepting(v ? [v] : [])} placeholder="Choose a status" />
         <div className="sm:col-span-2">
           <MultiSelect label="Research topics" options={mergeOptions(facetOptions(facets?.topics), vocab ? topicOptions(vocab) : [])} value={topics} onChange={setTopics} allowCustom placeholder="Search or add topics..." />
         </div>

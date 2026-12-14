@@ -14,6 +14,12 @@ class BootstrapOut(BaseModel):
     skipped: list[str]
 
 
+class SourceStatus(BaseModel):
+    name: str
+    status: str
+    error_type: str | None
+
+
 class KindStatus(BaseModel):
     last_started: str | None
     last_finished: str | None
@@ -21,6 +27,7 @@ class KindStatus(BaseModel):
     found: int
     added: int
     error_type: str | None
+    sources: list[SourceStatus] = []
 
 
 class Counts(BaseModel):

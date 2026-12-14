@@ -6,11 +6,8 @@ import { typesFromFundingNeed, type Vocab } from "./vocab";
 export const MAX_QUERY = 100;
 export const SEARCH_LIMIT = 50;
 
-/** Interest profile as the API now returns it: funding_types is the source of truth. */
-export type InterestWithFunding = InterestProfile & { funding_types?: string[]; tiers: string[] };
-
 /** Funding types of a stored profile; older profiles without the list fall back to their funding need. */
-export function fundingTypesOf(ip: Pick<InterestWithFunding, "funding_types" | "funding_need"> | null | undefined): string[] {
+export function fundingTypesOf(ip: Pick<InterestProfile, "funding_types" | "funding_need"> | null | undefined): string[] {
   if (ip?.funding_types) return ip.funding_types;
   return typesFromFundingNeed(ip?.funding_need);
 }

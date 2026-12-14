@@ -6,7 +6,8 @@ import { sourceLabel } from "../lib/researchExtras";
 import type { WorkExt } from "../lib/types-research";
 import { SafeLink } from "../components/SafeLink";
 import { BookOpen, Calendar, Quote } from "lucide-react";
-import { Badge, Button, Card, SelectField, TextField } from "../components/ui";
+import { SearchSelect } from "@/components/SearchSelect";
+import { Badge, Button, Card, TextField } from "../components/ui";
 import { InlineError, MetaItem } from "./parts";
 
 export function AuthorList({ authors, onProfessor }: { authors: Work["authors"]; onProfessor: (id: number) => void }) {
@@ -57,7 +58,7 @@ function SaveControl({ work, collections, onSaved }: { work: Work; collections: 
   }
   return (
     <div className="mt-3 grid items-end gap-2 border-t border-line pt-3 sm:grid-cols-[1fr_1fr_auto]">
-      <SelectField label="Collection" value={chosen} onChange={setCid} any={null} options={collections.map((c) => ({ value: String(c.id), label: c.name }))} />
+      <SearchSelect label="Collection" value={chosen} onChange={setCid} required placeholder="Choose a collection" options={collections.map((c) => ({ value: String(c.id), label: c.name }))} />
       <TextField label="Tags" value={tags} onChange={setTags} hint="Separate with commas" />
       <Button disabled={busy} onClick={() => void save()}>{busy ? "Saving..." : "Save to library"}</Button>
       {msg && (msg.ok ? <p role="status" className="text-sm text-success sm:col-span-3">{msg.text}</p> : <div className="sm:col-span-3"><InlineError>{msg.text}</InlineError></div>)}

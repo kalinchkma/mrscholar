@@ -7,7 +7,7 @@ import { ErrorBox } from "../components/ui";
 import { markOnboardingDone, saveOnboarding, startDiscovery } from "../lib/onboarding";
 import { apiJson } from "../lib/api";
 import { nationalityOptions, previewPath, stringOptions } from "../lib/profileOptions";
-import { MultiSelect } from "@/components/MultiSelect";
+import { SearchSelect } from "@/components/SearchSelect";
 import { useVocabOptions } from "./onboarding/hooks";
 import type { InterestProfile, Profile } from "../lib/types";
 import { InterestFields, useVocab, type InterestDraft } from "./onboarding/InterestFields";
@@ -135,8 +135,8 @@ export function Onboarding({ onDone }: { onDone: (ip: InterestProfile | null) =>
         <CardContent className="flex flex-col gap-4">
           {step === 0 && (
             <>
-              <MultiSelect label="Current degree" options={stringOptions(vo?.degree_levels)} value={degree ? [degree] : []} onChange={(v) => setDegree(v[v.length - 1] ?? "")} max={1} allowCustom placeholder="For example: BSc Computer Science" />
-              <MultiSelect label="Nationality / current country" options={nationalityOptions(vocab)} value={nationality ? [nationality] : []} onChange={(v) => setNationality(v[v.length - 1] ?? "")} max={1} allowCustom placeholder="Search countries..." />
+              <SearchSelect label="Current degree" options={stringOptions(vo?.degree_levels)} value={degree} onChange={setDegree} allowCustom placeholder="For example: BSc Computer Science" />
+              <SearchSelect label="Nationality / current country" options={nationalityOptions(vocab)} value={nationality} onChange={setNationality} allowCustom placeholder="Search countries..." />
             </>
           )}
           {step === 1 && (
