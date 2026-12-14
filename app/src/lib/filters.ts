@@ -18,11 +18,14 @@ export interface OppFilters {
   deadline_to: string;
   free_to_apply: boolean;
   sort: "deadline" | "newest";
+  /** Set for profile-derived country defaults: keep rows with an unknown country. Cleared when the user edits countries. */
+  include_unknown_country: boolean;
 }
 
 export const EMPTY_FILTERS: OppFilters = {
   q: "", types: [], fields: [], countries: [], funding_types: [], degree_levels: [], tiers: [], statuses: [],
   source_ids: [], verification: "", university_id: "", deadline_from: "", deadline_to: "", free_to_apply: false, sort: "deadline",
+  include_unknown_country: false,
 };
 
 const MAX_PER_PARAM = 50;
@@ -76,6 +79,7 @@ export function filtersToQuery(
   set("deadline_from", f.deadline_from);
   set("deadline_to", f.deadline_to);
   if (f.free_to_apply) p.set("free_to_apply", "true");
+  if (f.include_unknown_country && validCountryCodes(f.countries).length > 0) p.set("include_unknown_country", "true");
   p.set("sort", f.sort);
   for (const [k, v] of Object.entries(extra)) {
     if (v === undefined || v === "") continue;
@@ -86,10 +90,22 @@ export function filtersToQuery(
 }
 
 export function countActiveFilters(f: OppFilters): number {
-  const { sort: _sort, ...rest } = f;
+  const { sort: _sort, include_unknown_country: _iu, ...rest } = f;
   void _sort;
+  void _iu;
   return Object.values(rest).filter((v) => (Array.isArray(v) ? v.length > 0 : v !== "" && v !== false)).length;
 }
+
+const EUROPE = [
+  "EU", "GB", "IE", "FR", "DE", "ES", "IT", "PT", "NL", "BE", "LU", "CH", "AT", "SE", "NO", "DK", "FI", "IS", "PL",
+  "CZ", "HU", "SK", "SI", "HR", "RO", "BG", "GR", "EE", "LV", "LT", "MT", "CY", "RS",
+];
+/** Common names people type for a country, mapped to the ISO codes stored on opportunities. */
+const COUNTRY_ALIASES: Record<string, string[]> = {
+  usa: ["US"], "u.s.": ["US"], "u.s.a.": ["US"], "united states of america": ["US"], america: ["US"],
+  uk: ["GB"], "u.k.": ["GB"], "great britain": ["GB"], britain: ["GB"], england: ["GB"], scotland: ["GB"], wales: ["GB"],
+  europe: EUROPE, "european union": ["EU"],
+};
 
 interface VocabLike {
   fields: { id: number; name: string; subfields: { id: number; name: string }[] }[];
@@ -118,6 +134,8 @@ export function resolveFilters(f: OppFilters, vocab: VocabLike): OppFilters {
   const countries = f.countries.flatMap((v) => {
     const t = v.trim();
     if (ISO2.test(t)) return [t.toUpperCase()];
+    const alias = COUNTRY_ALIASES[t.toLowerCase()];
+    if (alias) return alias;
     const c = vocab.countries.find((x) => x.name.toLowerCase() === t.toLowerCase());
     return c ? [c.code.toUpperCase()] : [];
   });
@@ -127,7 +145,12 @@ export function resolveFilters(f: OppFilters, vocab: VocabLike): OppFilters {
 const TYPES = new Set<string>(["masters", "phd", "ra", "postdoc", "internship", "exchange", "short_course", "undergrad", "scholarship"]);
 const TIER_SET = new Set<string>(["top", "mid", "other"]);
 
-/** Default filters from the user's interest profile. Field and country names are resolved to ids/codes by resolveFilters. */
+/**
+ * Default filters from the user's interest profile. Only types, countries and tiers narrow the list (countries
+ * keep rows with an unknown country). Fields, funding and free-only are NOT sent by default: stored opportunities
+ * often have empty fields and unknown funding/fees, so those hard filters hid every row. The user can still set
+ * them in the filter bar as strict filters. Country names are resolved to codes by resolveFilters.
+ */
 export function filtersFromInterest(ip: InterestProfile | null | undefined): OppFilters {
   if (!ip) return { ...EMPTY_FILTERS };
   const types = ip.opportunity_types.filter((t) => TYPES.has(t));
@@ -135,10 +158,8 @@ export function filtersFromInterest(ip: InterestProfile | null | undefined): Opp
   return {
     ...EMPTY_FILTERS,
     types,
-    fields: [...ip.fields],
     countries: [...ip.countries],
     tiers,
-    funding_types: ip.funding_need === "full_only" ? ["full"] : [],
-    free_to_apply: ip.free_only,
+    include_unknown_country: ip.countries.length > 0,
   };
 }

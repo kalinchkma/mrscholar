@@ -261,3 +261,23 @@ def test_enums_cover_all_documented_types(api):
     ):
         opp(api, t, type=t)
     assert api.get("/opportunities").json()["total"] == 9
+
+
+def test_include_unknown_country_keeps_unknown_rows_but_default_stays_strict(api):
+    us = opp(api, "US one", type="scholarship", country="US", fields=[], funding_type="unknown")
+    gb = opp(api, "GB one", type="scholarship", country="GB")
+    jp = opp(api, "JP one", type="scholarship", country="JP")
+    nul = opp(api, "No country", type="scholarship")
+
+    def q(qs):
+        return set(ids(api.get(f"/opportunities?{qs}").json()))
+
+    assert q("countries=US&countries=GB") == {us["id"], gb["id"]}  # strict by default
+    assert q("countries=US&countries=GB&include_unknown_country=true") == {
+        us["id"],
+        gb["id"],
+        nul["id"],
+    }
+    assert jp["id"] not in q("countries=US&include_unknown_country=true")
+    # Profile defaults (types + countries, no field/funding/free filters) are non-empty.
+    assert q("types=scholarship&countries=US&countries=GB&include_unknown_country=true")

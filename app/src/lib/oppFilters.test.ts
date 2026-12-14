@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_FILTERS, filtersToQuery, resolveFilters, validCountryCodes } from "./filters";
+import { EMPTY_FILTERS, filtersFromInterest, filtersToQuery, resolveFilters, validCountryCodes } from "./filters";
 import { countryPickOptions, fieldPickOptions } from "./oppFilters";
 import type { Vocab } from "./vocab";
 
@@ -67,5 +67,32 @@ describe("option builders", () => {
     const o = countryPickOptions(vocab, [{ value: "Japan", count: 4, label: null }, { value: "ZZ", count: 1, label: null }, { value: "Mars", count: 2, label: null }]);
     expect(o.map((x) => x.label)).toEqual(["Japan (4)", "Germany", "ZZ (1)"]);
     expect(o[0].value).toBe("JP");
+  });
+});
+
+describe("profile defaults never hide the whole list", () => {
+  const profile = {
+    opportunity_types: ["masters", "phd", "scholarship"],
+    fields: ["Computer Science and Engineering", "AI", "Software Engineering", "Cyber Security"],
+    topics: [], tiers: [], funding_need: "full_only", funding_types: ["full"], free_only: true,
+    countries: ["USA", "UK", "Canada", "Australia", "Europe"],
+  } as unknown as Parameters<typeof filtersFromInterest>[0];
+  const v: Vocab = { ...vocab, countries: [{ code: "CA", name: "Canada" }, { code: "AU", name: "Australia" }] };
+
+  it("does not send field, funding or free filters, and maps country names to codes", () => {
+    const f = resolveFilters(filtersFromInterest(profile), v);
+    const q = params(filtersToQuery(f));
+    expect(q.has("field_ids") || q.has("subfield_ids")).toBe(false);
+    expect(q.has("funding_types")).toBe(false);
+    expect(q.has("free_to_apply")).toBe(false);
+    const c = q.getAll("countries");
+    expect(c).toEqual(expect.arrayContaining(["US", "GB", "CA", "AU", "EU", "FR", "DE"]));
+    expect(q.get("include_unknown_country")).toBe("true");
+  });
+  it("keeps explicit manual filters strict", () => {
+    const q = params(filtersToQuery({ ...EMPTY_FILTERS, funding_types: ["full"], free_to_apply: true, countries: ["DE"] }));
+    expect(q.getAll("funding_types")).toEqual(["full"]);
+    expect(q.get("free_to_apply")).toBe("true");
+    expect(q.has("include_unknown_country")).toBe(false);
   });
 });

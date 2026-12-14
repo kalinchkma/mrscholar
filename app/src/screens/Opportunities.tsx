@@ -25,11 +25,14 @@ export function Opportunities({
   const [offset, setOffset] = useState(0);
   const set = <K extends keyof OppFilters>(k: K, v: OppFilters[K]) => {
     setOffset(0);
-    setFilters({ ...filters, [k]: v });
+    setFilters({ ...filters, [k]: v, ...(k === "countries" ? { include_unknown_country: false } : {}) });
   };
   const list = useApiQuery<Page<Opportunity>>(`/opportunities?${filtersToQuery(filters, { limit: LIMIT, offset })}`);
   const unis = useApiQuery<Page<University>>("/universities?limit=200");
   const active = countActiveFilters(filters);
+  const emptyWithFilters = !!list.data && list.data.total === 0 && active > 0;
+  const unfiltered = useApiQuery<Page<Opportunity>>(emptyWithFilters ? `/opportunities?limit=1` : null);
+  const showAll = () => { setOffset(0); setFilters({ ...EMPTY_FILTERS, sort: filters.sort }); };
   const opts = useOppOptions();
 
   // Interest defaults hold field/country names; turn them into vocab ids / ISO codes once the vocabulary is known.
@@ -96,7 +99,16 @@ export function Opportunities({
               {active > 0 && ` with ${active} filter${active === 1 ? "" : "s"}`}
             </p>
             {list.data.items.length === 0 ? (
-              <Empty>No opportunities match. Try clearing some filters.</Empty>
+              <Empty>
+                {active > 0 && (unfiltered.data?.total ?? 0) > 0 ? (
+                  <>
+                    <span className="mb-3 block">No opportunities match your {active} filter{active === 1 ? "" : "s"}, but {unfiltered.data?.total} exist without them.</span>
+                    <Button onClick={showAll}>Show all opportunities</Button>
+                  </>
+                ) : (
+                  "No opportunities match. Try clearing some filters."
+                )}
+              </Empty>
             ) : (
               <ul className="grid gap-3 lg:grid-cols-2">
                 {list.data.items.map((o) => (

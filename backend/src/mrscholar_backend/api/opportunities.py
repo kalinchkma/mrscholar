@@ -77,6 +77,8 @@ class OppFilters:
     university_ids: list[int] | None = None
     tiers: list[str] | None = None
     statuses: list[str] | None = None
+    # Soft country filter: also keep rows whose country is unknown (NULL or empty).
+    include_unknown_country: bool = False
 
 
 def opp_filters(
@@ -103,6 +105,7 @@ def opp_filters(
     university_ids: mu.IntIds = None,
     tiers: Annotated[list[s.Tier] | None, mu.CAP] = None,
     statuses: Annotated[list[s.OpportunityStatus] | None, mu.CAP] = None,
+    include_unknown_country: bool = False,
 ) -> OppFilters:
     return OppFilters(
         types=[v.value for v in types] if types else None,
@@ -114,6 +117,7 @@ def opp_filters(
         university_ids=university_ids or None,
         tiers=[v.value for v in tiers] if tiers else None,
         statuses=[v.value for v in statuses] if statuses else None,
+        include_unknown_country=include_unknown_country,
         country=country,
         type=type.value if type else None,
         field=field,
@@ -161,7 +165,10 @@ def build_query(f: OppFilters) -> Any:
     if f.funding_types:
         stmt = stmt.where(col(Opportunity.funding_type).in_(f.funding_types))
     if f.countries:
-        stmt = stmt.where(col(Opportunity.country).in_(f.countries))
+        known = col(Opportunity.country).in_(f.countries)
+        if f.include_unknown_country:
+            known = or_(known, col(Opportunity.country).is_(None), Opportunity.country == "")
+        stmt = stmt.where(known)
     if f.statuses:
         stmt = stmt.where(col(Opportunity.status).in_(f.statuses))
     if f.university_ids:

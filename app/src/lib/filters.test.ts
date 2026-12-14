@@ -33,7 +33,9 @@ describe("filtersFromInterest", () => {
   };
   it("prefills filters from onboarding answers", () => {
     const f = filtersFromInterest(ip);
-    expect(f).toMatchObject({ types: ["phd", "masters"], fields: ["Robotics"], countries: ["Germany", "Japan"], funding_types: ["full"], free_to_apply: true });
+    expect(f).toMatchObject({ types: ["phd", "masters"], countries: ["Germany", "Japan"], include_unknown_country: true });
+    // Hard filters on fields/funding/free hid every row with unknown values, so they are no longer defaults.
+    expect(f).toMatchObject({ fields: [], funding_types: [], free_to_apply: false });
   });
   it("returns empty filters without a profile", () => {
     expect(filtersFromInterest(null)).toEqual(EMPTY_FILTERS);
