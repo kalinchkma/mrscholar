@@ -1,0 +1,158 @@
+{
+ "apiVersion": "2.161",
+ "totalResults": 1228,
+ "pageNumber": 1,
+ "pageSize": 3,
+ "results": [
+  {
+   "reference": "52968829TOPICSen",
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/HUMA-2028-2034-PARTNERSHIP-CERT",
+   "language": "en",
+   "summary": "EU Humanitarian Partnership Certificate 2028-2034",
+   "content": "EU Humanitarian Partnership Certificate 2028-2034",
+   "metadata": {
+    "keywords": [
+     "HUMA-2028-2034-PARTNERSHIP-CERT",
+     "HUMA-2028-2034-PARTNERSHIP-CERT"
+    ],
+    "title": [
+     "EU Humanitarian Partnership Certificate 2028-2034"
+    ],
+    "type": [
+     "1"
+    ],
+    "callTitle": [
+     "EU Humanitarian Partnership Certificate 2028-2034"
+    ],
+    "frameworkProgramme": [
+     "43253952"
+    ],
+    "descriptionByte": [
+     "<p class=\"topicdescriptionkind\">Expected Outcome:</p><p>Humanitarian NGOs that meet the applicable requirements are awarded an EU Humanitarian Partnership certificate, enabling them to become DG ECHO partners and apply for funding for action grants under the Humanitarian Aid Programme.</p><p class=\"topicdescriptionkind\">Objective:</p><p>The certificate aims to promote the concept of a long-lasting quality partnership, (based on professionalism, diversity, capacity to respond to humanitarian needs in line with humanitarian principles, adherence to agreed rules and standards) and thereby promote the quality, efficiency and effectiveness of aid, to ensure that EU funded humanitarian aid actions are implemented in the most appropriate, rapid, efficient and effective manner, and achieve the intended results.</p><p class=\"topicdescriptionkind\">Scope:</p><p>The EU Humanitarian Partnership certificate is an EU quality certificate for humanitarian non-governmental organisations (NGOs).</p><p>The certificate is a prerequisite for NGOs to apply for funding for action grants under the Humanitarian Aid Programme.</p><p>The certification procedure consists in validating the status of an NGO as E"
+    ],
+    "identifier": [
+     "HUMA-2028-2034-PARTNERSHIP-CERT"
+    ],
+    "programmePeriod": [
+     "2028 - 2034"
+    ],
+    "deadlineDate": [
+     "2033-06-30T00:00:00.000+0000"
+    ],
+    "typesOfAction": [
+     "HUMA Certificate"
+    ],
+    "url": [
+     "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/HUMA-2028-2034-PARTNERSHIP-CERT"
+    ],
+    "tags": [],
+    "budgetOverview": [
+     "{\"budgetYearsColumns\":[],\"budgetTopicActionMap\":{\"116761\":[{\"action\":\"HUMA-2028-2034-PARTNERSHIP-CERT - HUMA-CERT HUMA Certificate\",\"expectedGrants\":0,\"minContribution\":0,\"maxContribution\":0,\"budgetYearMap\":{},\"plannedOpeningDate\":\"2026-11-17\",\"deadlineModel\":\"continuous\",\"deadlineDates\":[\"2033-06-30\"]}]}}"
+    ],
+    "startDate": [
+     "2026-11-17T00:00:00.000+0000"
+    ],
+    "deadlineModel": [],
+    "status": [
+     "31094502"
+    ]
+   }
+  },
+  {
+   "reference": "11145COMPETITIVE_CALLen",
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/competitive-calls-cs/46214053",
+   "language": "en",
+   "summary": "Gnomon Internships Offer",
+   "content": "Gnomon Internships Offer",
+   "metadata": {
+    "title": [
+     "Specialised education programmes in key capacity areas"
+    ],
+    "type": [
+     "8"
+    ],
+    "callTitle": [
+     "Gnomon Internships Offer"
+    ],
+    "frameworkProgramme": [
+     "43152860"
+    ],
+    "identifier": [
+     "DIGITAL-2023-SKILLS-05-SPECIALEDU"
+    ],
+    "programmePeriod": [
+     "2021 - 2027"
+    ],
+    "deadlineDate": [
+     "2025-09-02T04:59:00.000+0000",
+     "2026-01-03T04:59:00.000+0000",
+     "2026-09-02T04:59:00.000+0000",
+     "2027-01-03T04:59:00.000+0000",
+     "2027-09-02T04:59:00.000+0000",
+     "2028-01-03T04:59:00.000+0000",
+     "2028-09-02T04:59:00.000+0000"
+    ],
+    "url": [
+     "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/competitive-calls-cs/46214053"
+    ],
+    "startDate": [
+     "2025-06-30T00:00:00.000+0000"
+    ],
+    "deadlineModel": [
+     "multiple cut-off"
+    ],
+    "status": [
+     "31094502"
+    ]
+   }
+  },
+  {
+   "reference": "11143COMPETITIVE_CALLen",
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/competitive-calls-cs/46214053",
+   "language": "en",
+   "summary": "METU Internships Offer",
+   "content": "METU Internships Offer",
+   "metadata": {
+    "title": [
+     "Specialised education programmes in key capacity areas"
+    ],
+    "type": [
+     "8"
+    ],
+    "callTitle": [
+     "METU Internships Offer"
+    ],
+    "frameworkProgramme": [
+     "43152860"
+    ],
+    "identifier": [
+     "DIGITAL-2023-SKILLS-05-SPECIALEDU"
+    ],
+    "programmePeriod": [
+     "2021 - 2027"
+    ],
+    "deadlineDate": [
+     "2025-09-02T03:59:00.000+0000",
+     "2026-01-03T07:59:00.000+0000",
+     "2026-09-02T03:59:00.000+0000",
+     "2027-01-03T07:59:00.000+0000",
+     "2027-09-02T03:59:00.000+0000",
+     "2028-01-03T07:59:00.000+0000",
+     "2028-09-02T03:59:00.000+0000"
+    ],
+    "url": [
+     "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/competitive-calls-cs/46214053"
+    ],
+    "startDate": [
+     "2025-06-30T00:00:00.000+0000"
+    ],
+    "deadlineModel": [
+     "multiple cut-off"
+    ],
+    "status": [
+     "31094502"
+    ]
+   }
+  }
+ ]
+}

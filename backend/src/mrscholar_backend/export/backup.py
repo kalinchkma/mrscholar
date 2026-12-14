@@ -1,11 +1,18 @@
 """Backup archive creation and validation (stdlib only)."""
 
+import contextlib
 import functools
+import hashlib
 import json
+import os
+import re
+import secrets
+import shutil
 import sqlite3
 import stat
 import tempfile
 import zipfile
+import zlib
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -13,13 +20,18 @@ from sqlalchemy import create_engine
 
 from .. import __version__
 from ..migrations import latest_version, migrate
+from ..research.pdfstore import MAGIC, MAX_PDF_BYTES, PDF_LOCK
 
 DB_NAME = "mrscholar.sqlite"
 MANIFEST_NAME = "manifest.json"
 EXPECTED_NAMES = frozenset({DB_NAME, MANIFEST_NAME})
-MAX_UPLOAD_BYTES = 200 * 1024 * 1024
+MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024
 MAX_MANIFEST_BYTES = 64 * 1024
+PDF_DIR = "papers"
+MAX_PDF_FILES = 10_000
+_PDF_FILE = re.compile(r"[0-9a-f]{64}\.pdf")
+_PDF_ENTRY = re.compile(r"papers/([0-9a-f]{64})\.pdf")
 REQUIRED_TABLES = frozenset(
     {
         "app_meta",
@@ -66,7 +78,33 @@ def read_schema_version(conn: sqlite3.Connection) -> int:
         raise InvalidBackup("database schema version is invalid") from None
 
 
-def write_archive(db_copy: Path, archive_path: Path, schema_version: int) -> None:
+def _pdf_files(pdf_dir: Path | None) -> list[Path]:
+    """Stored PDFs worth backing up: regular files with a hash name, within the size cap."""
+    if pdf_dir is None:
+        return []
+    found: list[Path] = []
+    try:
+        entries = sorted(os.scandir(pdf_dir), key=lambda e: e.name)
+    except OSError:
+        return []
+    for e in entries:
+        try:
+            if (
+                _PDF_FILE.fullmatch(e.name)
+                and e.is_file(follow_symlinks=False)
+                and e.stat(follow_symlinks=False).st_size <= MAX_PDF_BYTES
+            ):
+                found.append(Path(e.path))
+        except OSError:
+            continue
+    return found[:MAX_PDF_FILES]
+
+
+def write_archive(
+    db_copy: Path, archive_path: Path, schema_version: int, pdf_dir: Path | None = None
+) -> int:
+    """Write the zip: manifest, database and (when ``pdf_dir`` is given) the stored PDFs as
+    ``papers/<sha256>.pdf``. Returns the number of PDFs included."""
     manifest = {
         "app": "mrscholar",
         "app_version": __version__,
@@ -74,14 +112,30 @@ def write_archive(db_copy: Path, archive_path: Path, schema_version: int) -> Non
         "created_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "database": DB_NAME,
     }
+    total = db_copy.stat().st_size
+    included = 0
     with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(MANIFEST_NAME, json.dumps(manifest, indent=2))
         zf.write(db_copy, DB_NAME)
+        for pdf in _pdf_files(pdf_dir):
+            try:
+                size = pdf.stat().st_size
+                if total + size > MAX_UNCOMPRESSED_BYTES:
+                    break  # keep the archive restorable under its own size cap
+                zf.write(pdf, f"{PDF_DIR}/{pdf.name}")
+            except OSError:
+                continue  # deleted meanwhile
+            total += size
+            included += 1
+    return included
 
 
-def extract_validated(archive_path: Path, db_out: Path) -> int:
+def extract_validated(archive_path: Path, db_out: Path, pdf_stage: Path | None = None) -> int:
     """Validate the archive and write its database to ``db_out``. Returns the schema version.
 
+    PDFs (``papers/<64 hex>.pdf`` only) are written to the existing, empty directory
+    ``pdf_stage``, under names rebuilt from the validated hash; each must start with ``%PDF-``
+    and hash to its own name. Without ``pdf_stage`` they are validated but not written.
     Raises InvalidBackup for anything unexpected; never trusts names or sizes in the archive.
     """
     try:
@@ -91,8 +145,15 @@ def extract_validated(archive_path: Path, db_out: Path) -> int:
     with zf:
         infos = zf.infolist()
         names = [i.filename for i in infos]
-        if len(names) != len(set(names)) or set(names) != EXPECTED_NAMES:
+        pdf_names = [n for n in names if _PDF_ENTRY.fullmatch(n)]
+        if (
+            len(names) != len(set(names))
+            or not EXPECTED_NAMES <= set(names)
+            or set(names) - EXPECTED_NAMES != set(pdf_names)
+        ):
             raise InvalidBackup("archive must contain exactly the database and the manifest")
+        if len(pdf_names) > MAX_PDF_FILES:
+            raise InvalidBackup("archive holds too many PDF files")
         total = 0
         for info in infos:
             if info.flag_bits & 0x1:
@@ -100,15 +161,67 @@ def extract_validated(archive_path: Path, db_out: Path) -> int:
             mode = info.external_attr >> 16
             if info.is_dir() or (stat.S_IFMT(mode) and not stat.S_ISREG(mode)):
                 raise InvalidBackup("archive entries must be regular files")
+            if info.filename in pdf_names and info.file_size > MAX_PDF_BYTES:
+                raise InvalidBackup("a PDF in the archive is too large")
             total += info.file_size
         if total > MAX_UNCOMPRESSED_BYTES:
             raise InvalidBackup("archive is too large when uncompressed")
-        manifest = _read_manifest(zf)
-        _extract_member(zf, DB_NAME, db_out, MAX_UNCOMPRESSED_BYTES)
+        try:
+            manifest = _read_manifest(zf)
+            _extract_member(zf, DB_NAME, db_out, MAX_UNCOMPRESSED_BYTES)
+            budget = MAX_UNCOMPRESSED_BYTES
+            for name in pdf_names:
+                m = _PDF_ENTRY.fullmatch(name)
+                sha = m.group(1) if m else ""
+                budget -= _extract_pdf(zf, name, sha, pdf_stage)
+                if budget < 0:
+                    raise InvalidBackup("archive is too large when uncompressed")
+        except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError):
+            raise InvalidBackup("archive is damaged") from None
     try:
         return _validate_db(db_out, manifest)
     except sqlite3.Error:
         raise InvalidBackup("file is not a valid database") from None
+
+
+def _extract_pdf(zf: zipfile.ZipFile, name: str, sha: str, stage: Path | None) -> int:
+    """Check one PDF member (real decompressed bytes) and write it to ``stage/<sha>.pdf``."""
+    digest = hashlib.sha256()
+    written = 0
+    head = b""
+    with contextlib.ExitStack() as stack:
+        out = stack.enter_context(open(stage / f"{sha}.pdf", "wb")) if stage is not None else None
+        src = stack.enter_context(zf.open(name))
+        while chunk := src.read(_CHUNK):
+            written += len(chunk)
+            if written > MAX_PDF_BYTES:
+                raise InvalidBackup("a PDF in the archive is too large")
+            if len(head) < len(MAGIC):
+                head += chunk[: len(MAGIC) - len(head)]
+            digest.update(chunk)
+            if out is not None:
+                out.write(chunk)
+    if head != MAGIC or digest.hexdigest() != sha:
+        raise InvalidBackup("a PDF in the archive is damaged")
+    return written
+
+
+def install_pdfs(stage: Path, papers_dir: Path) -> int:
+    """Move validated PDFs from ``stage`` into ``papers_dir``; existing files are kept."""
+    papers_dir.mkdir(parents=True, exist_ok=True)
+    moved = 0
+    with PDF_LOCK:  # a concurrent release must not delete a file that is being restored
+        for e in os.scandir(stage):
+            if not (_PDF_FILE.fullmatch(e.name) and e.is_file(follow_symlinks=False)):
+                continue
+            final = papers_dir / e.name
+            if final.exists():
+                continue
+            tmp = papers_dir / f".incoming-{secrets.token_hex(8)}.tmp"
+            shutil.move(e.path, tmp)
+            os.replace(tmp, final)
+            moved += 1
+    return moved
 
 
 def _read_manifest(zf: zipfile.ZipFile) -> dict:

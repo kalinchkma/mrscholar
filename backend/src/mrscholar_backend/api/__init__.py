@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from . import (
     backup,
     collect,
+    discovery,
     exports,
     guides,
     opportunities,
@@ -11,6 +12,7 @@ from . import (
     professors_discover,
     reference,
     stats,
+    trends,
     user,
 )
 
@@ -43,6 +45,8 @@ def build_api_router() -> APIRouter:
         papers.library_router,
         papers.citations_router,
         papers.check_router,
+        discovery.router,
+        trends.router,
     ):
         api.include_router(r)
     return api

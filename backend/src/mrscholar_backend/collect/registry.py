@@ -12,6 +12,8 @@ from sqlmodel import Session, select
 from ..models import Source, utcnow
 from .candidate import ParseContext
 
+UNIVERSITY_PAGE_KEYS = frozenset({"edinburgh_funding", "cambridge_funding"})
+
 
 @dataclass(frozen=True)
 class SourceDef:
@@ -26,6 +28,10 @@ class SourceDef:
     degree_hint: tuple[str, ...] = ()
     title_from: str = "h1"
     title: str | None = None
+
+    @property
+    def category(self) -> str:
+        return "university_page" if self.key in UNIVERSITY_PAGE_KEYS else "official_body"
 
     def context(self) -> ParseContext:
         return ParseContext(
@@ -117,6 +123,8 @@ def ensure_default_sources(session: Session) -> int:
                 country=d.country,
                 parser_key=d.key,
                 is_default=True,
+                category=d.category,
+                origin="builtin",
                 created_at=utcnow(),
             )
         )

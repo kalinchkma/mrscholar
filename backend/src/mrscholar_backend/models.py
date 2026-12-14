@@ -16,6 +16,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Text,
+    UniqueConstraint,
     text,
 )
 from sqlmodel import Field, SQLModel
@@ -103,7 +104,62 @@ class Source(SQLModel, table=True):
     )
     content_hash: str | None = txt()
     is_default: bool = flag(False)
+    category: str = Field(
+        default="other",
+        sa_column=Column(Text, nullable=False, index=True, server_default=text("'other'")),
+    )
+    origin: str | None = Field(
+        default=None,
+        sa_column=Column(
+            Text,
+            nullable=False,
+            index=True,
+            server_default=text("'manual'"),
+            # Seeded defaults are builtin; anything else inserted without an origin is manual.
+            default=lambda ctx: (
+                "builtin" if ctx.get_current_parameters().get("is_default") else "manual"
+            ),
+        ),
+    )
+    confidence: float | None = Field(default=None, sa_column=Column(Float))
+    etag: str | None = txt()
+    last_modified: str | None = txt()
     created_at: datetime = created()
+
+
+class DiscoveryRun(SQLModel, table=True):
+    __tablename__ = "discovery_runs"
+    __table_args__ = (Index("ix_discovery_runs_kind_started", "kind", "started_at"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    kind: str = Field(sa_column=Column(Text, nullable=False))
+    target: str | None = txt()
+    started_at: datetime = Field(default_factory=utcnow, sa_column=Column(DateTime, nullable=False))
+    finished_at: datetime | None = dtcol()
+    status: str = Field(sa_column=Column(Text, nullable=False))
+    found: int = Field(
+        default=0, sa_column=Column(Integer, nullable=False, server_default=text("0"))
+    )
+    added: int = Field(
+        default=0, sa_column=Column(Integer, nullable=False, server_default=text("0"))
+    )
+    error: str | None = txt()
+
+
+class TrendTopic(SQLModel, table=True):
+    __tablename__ = "trend_topics"
+    __table_args__ = (
+        UniqueConstraint("field_id", "topic_id", "year", name="uq_trend_topics_field_topic_year"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    field_id: str = Field(sa_column=Column(Text, nullable=False))
+    topic_id: str = Field(sa_column=Column(Text, nullable=False))
+    topic_name: str = Field(sa_column=Column(Text, nullable=False))
+    year: int = Field(sa_column=Column(Integer, nullable=False))
+    works_count: int = Field(sa_column=Column(Integer, nullable=False))
+    growth: float | None = Field(default=None, sa_column=Column(Float))
+    computed_at: datetime = created()
 
 
 class Opportunity(SQLModel, table=True):

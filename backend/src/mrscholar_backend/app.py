@@ -1,4 +1,5 @@
 import hmac
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -10,22 +11,31 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from . import __version__
 from .api import build_api_router
+from .collect.feeds import take_grants_key
 from .collect.scheduler import start_scheduler, stop_scheduler
 from .config import ALLOWED_ORIGINS, Settings
 from .content import load_builtin_content
 from .db import check_db, create_db_engine, init_db
 from .export.maintenance import MaintenanceGate
+from .research.pdfstore import sweep_incoming
+
+log = logging.getLogger("mrscholar.app")
 
 
 def create_app(settings: Settings) -> FastAPI:
     engine = create_db_engine(settings)
     init_db(engine)
     load_builtin_content(engine)
+    take_grants_key()  # move the Grants.gov key out of os.environ, like the other API keys
     expected = settings.token.encode("utf-8")
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        scheduler = start_scheduler(engine)
+        try:
+            sweep_incoming(settings.data_dir)
+        except Exception:
+            log.warning("could not sweep leftover upload files")
+        scheduler = start_scheduler(engine, data_dir=settings.data_dir)
         yield
         stop_scheduler(scheduler)
         engine.dispose()

@@ -157,6 +157,22 @@ class SourceKind(StrEnum):
     manual = "manual"
 
 
+class SourceCategory(StrEnum):
+    official_body = "official_body"
+    university_page = "university_page"
+    job_board = "job_board"
+    funding_api = "funding_api"
+    professor_lab = "professor_lab"
+    paper_source = "paper_source"
+    other = "other"
+
+
+class SourceOrigin(StrEnum):
+    builtin = "builtin"
+    auto = "auto"
+    manual = "manual"
+
+
 class Tier(StrEnum):
     top = "top"
     mid = "mid"
@@ -278,10 +294,15 @@ class SourceIn(Schema):
     parser_key: Tiny | None = None
     check_interval_minutes: Annotated[int, Field(ge=5, le=525_600)] = 1440
     enabled: bool = True
+    category: SourceCategory = SourceCategory.other
 
 
 class SourceRead(SourceIn, ReadSchema):
     id: int
+    origin: SourceOrigin
+    confidence: float | None
+    etag: str | None
+    last_modified: str | None
     last_checked: UtcDt | None
     last_success: UtcDt | None
     fail_count: int

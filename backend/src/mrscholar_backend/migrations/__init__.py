@@ -22,6 +22,7 @@ MIGRATION_MODULES = [
     "0002_initial_schema",
     "0003_paper_research_fields",
     "0004_paper_sources_and_pdf",
+    "0005_discovery_contract",
 ]
 
 BASE_VERSION = 1

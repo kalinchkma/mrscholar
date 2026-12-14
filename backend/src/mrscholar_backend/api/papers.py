@@ -675,9 +675,11 @@ def _pdf_info(paper: Paper, suggested_doi: str | None = None) -> dict[str, Any]:
 
 def _release_file(session: Session, data_dir: Any, sha: str) -> None:
     """Delete a stored PDF once no paper refers to it any more (identical files are shared)."""
-    still = session.exec(select(Paper.id).where(Paper.pdf_sha256 == sha)).first()
-    if still is None:
-        pdfstore.remove_file(data_dir, sha)
+    with pdfstore.PDF_LOCK:  # no attach may slip in between the check and the delete
+        session.rollback()  # fresh snapshot: see references committed by other requests
+        still = session.exec(select(Paper.id).where(Paper.pdf_sha256 == sha)).first()
+        if still is None:
+            pdfstore.remove_file(data_dir, sha)
 
 
 def _set_pdf(paper: Paper, sha: str, size: int, source: str) -> None:
@@ -743,7 +745,6 @@ def download_oa_pdf(pid: int, request: Request, session: SessionDep):
             sink = pdfstore.PdfSink(data_dir)
             try:
                 download.download_pdf(url, sink, **options)
-                sha, size = sink.finish()
             except (download.DownloadError, pdfstore.PdfRejected) as exc:
                 sink.abort()
                 failure = f"the PDF could not be downloaded: {exc}"
@@ -751,27 +752,40 @@ def download_oa_pdf(pid: int, request: Request, session: SessionDep):
             except OSError:
                 sink.abort()
                 raise HTTPException(status_code=500, detail="could not store the PDF") from None
-            session.refresh(paper)
-            if paper.pdf_sha256:
-                _release_file(session, data_dir, sha)
-                raise HTTPException(status_code=409, detail="this paper already has a PDF")
-            _set_pdf(paper, sha, size, "download")
-            session.add(paper)
-            try:
-                session.commit()
-            except Exception:
-                session.rollback()
-                _release_file(session, data_dir, sha)
-                raise
-            session.refresh(paper)
-            return _pdf_info(paper)
+            with pdfstore.PDF_LOCK:  # finish + commit must not interleave with a release
+                try:
+                    sha, size = sink.finish()
+                except pdfstore.PdfRejected as exc:
+                    sink.abort()
+                    failure = f"the PDF could not be downloaded: {exc}"
+                    continue
+                except OSError:
+                    sink.abort()
+                    raise HTTPException(status_code=500, detail="could not store the PDF") from None
+                session.refresh(paper)
+                if paper.pdf_sha256:
+                    _release_file(session, data_dir, sha)
+                    raise HTTPException(status_code=409, detail="this paper already has a PDF")
+                _set_pdf(paper, sha, size, "download")
+                session.add(paper)
+                try:
+                    session.commit()
+                except Exception:
+                    session.rollback()
+                    _release_file(session, data_dir, sha)
+                    raise
+                session.refresh(paper)
+                return _pdf_info(paper)
     if tried == 0:
         raise HTTPException(status_code=422, detail="no open-access PDF location is known")
     raise HTTPException(status_code=502, detail=failure)
 
 
-async def _receive_pdf(request: Request, data_dir: Any) -> tuple[str, int, Any]:
-    """Stream the raw request body into papers/ (size cap, %PDF- check). -> (sha256, size, path)."""
+async def _receive_pdf(request: Request, data_dir: Any) -> pdfstore.PdfSink:
+    """Stream the raw request body into a temp file in papers/ (size cap, %PDF- check).
+
+    Disk writes run in a worker thread. The file is not stored under its hash yet: the caller
+    finishes the sink while holding ``pdfstore.PDF_LOCK``."""
     ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if ctype not in ("application/pdf", "application/octet-stream"):
         raise HTTPException(status_code=422, detail="send the PDF as an application/pdf body")
@@ -781,32 +795,48 @@ async def _receive_pdf(request: Request, data_dir: Any) -> tuple[str, int, Any]:
             raise HTTPException(status_code=422, detail="invalid Content-Length")
         if int(declared) > pdfstore.MAX_PDF_BYTES:
             raise HTTPException(status_code=413, detail="the PDF is too large")
-    sink = pdfstore.PdfSink(data_dir)
+    sink = await run_in_threadpool(pdfstore.PdfSink, data_dir)
     try:
         async for chunk in request.stream():
-            sink.write(chunk)
-        sha, size = await run_in_threadpool(sink.finish)
+            await run_in_threadpool(sink.write, chunk)
+    except pdfstore.PdfRejected as exc:
+        await run_in_threadpool(sink.abort)
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
+    except BaseException:
+        await run_in_threadpool(sink.abort)
+        raise
+    return sink
+
+
+def _finish_sink(sink: pdfstore.PdfSink, data_dir: Any) -> tuple[str, int, Any]:
+    """Store the received file under its hash. Call with ``pdfstore.PDF_LOCK`` held."""
+    try:
+        sha, size = sink.finish()
     except pdfstore.PdfRejected as exc:
         sink.abort()
         raise HTTPException(status_code=exc.status, detail=str(exc)) from None
-    except BaseException:
+    except OSError:
         sink.abort()
-        raise
-    path = pdfstore.path_for(data_dir, sha)
-    return sha, size, path
+        raise HTTPException(status_code=500, detail="could not store the PDF") from None
+    return sha, size, pdfstore.path_for(data_dir, sha)
 
 
-def _attach_pdf(request: Request, pid: int, sha: str, size: int, path: Any) -> dict[str, Any]:
-    with Session(request.app.state.engine) as session:
-        paper = get_or_404(session, Paper, pid, "paper")
-        if paper.pdf_sha256:
-            _release_file(session, request.app.state.settings.data_dir, sha)
-            raise HTTPException(status_code=409, detail="this paper already has a PDF")
-        _set_pdf(paper, sha, size, "import")
-        session.add(paper)
-        session.commit()
-        session.refresh(paper)
-        return _pdf_info(paper, pdfstore.suggest_doi(path))
+def _attach_pdf(request: Request, pid: int, sink: pdfstore.PdfSink) -> dict[str, Any]:
+    data_dir = request.app.state.settings.data_dir
+    with pdfstore.PDF_LOCK, Session(request.app.state.engine) as session:
+        sha, size, path = _finish_sink(sink, data_dir)
+        try:
+            paper = get_or_404(session, Paper, pid, "paper")
+            if paper.pdf_sha256:
+                raise HTTPException(status_code=409, detail="this paper already has a PDF")
+            _set_pdf(paper, sha, size, "import")
+            session.add(paper)
+            session.commit()
+            session.refresh(paper)
+            return _pdf_info(paper, pdfstore.suggest_doi(path))
+        except BaseException:
+            _release_file(session, data_dir, sha)
+            raise
 
 
 def _precheck_paper(request: Request, pid: int) -> None:
@@ -828,36 +858,34 @@ async def import_pdf_as_new_paper(
     if collection_id is not None:
         with Session(request.app.state.engine) as session:
             get_or_404(session, PaperCollection, collection_id, "collection")
-    sha, size, path = await _receive_pdf(request, data_dir)
+    sink = await _receive_pdf(request, data_dir)
 
     def create() -> dict[str, Any]:
-        with Session(request.app.state.engine) as session:
-            paper = Paper(title=title)
-            _set_pdf(paper, sha, size, "import")
-            session.add(paper)
-            session.flush()
-            if collection_id is not None:
-                library.set_membership(session, collection_id, paper, None, [])
-            session.commit()
-            session.refresh(paper)
-            return _pdf_info(paper, pdfstore.suggest_doi(path))
+        with pdfstore.PDF_LOCK, Session(request.app.state.engine) as session:
+            sha, size, path = _finish_sink(sink, data_dir)
+            try:
+                paper = Paper(title=title)
+                _set_pdf(paper, sha, size, "import")
+                session.add(paper)
+                session.flush()
+                if collection_id is not None:
+                    library.set_membership(session, collection_id, paper, None, [])
+                session.commit()
+                session.refresh(paper)
+                return _pdf_info(paper, pdfstore.suggest_doi(path))
+            except BaseException:
+                _release_file(session, data_dir, sha)
+                raise
 
-    try:
-        return await run_in_threadpool(create)
-    except HTTPException:
-        raise
-    except Exception:
-        with Session(request.app.state.engine) as session:
-            _release_file(session, data_dir, sha)
-        raise
+    return await run_in_threadpool(create)
 
 
 @library_router.post("/papers/{pid}/pdf", response_model=PdfInfo, status_code=201)
 async def attach_pdf(pid: int, request: Request):
     """Body: the raw ``application/pdf``. Attaches a local PDF to an existing library paper."""
     await run_in_threadpool(_precheck_paper, request, pid)
-    sha, size, path = await _receive_pdf(request, request.app.state.settings.data_dir)
-    return await run_in_threadpool(_attach_pdf, request, pid, sha, size, path)
+    sink = await _receive_pdf(request, request.app.state.settings.data_dir)
+    return await run_in_threadpool(_attach_pdf, request, pid, sink)
 
 
 @library_router.get("/papers/{pid}/pdf")

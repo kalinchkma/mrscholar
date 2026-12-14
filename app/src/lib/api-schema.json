@@ -761,6 +761,22 @@
         "title": "DiscoverOut",
         "type": "object"
       },
+      "DiscoveryStarted": {
+        "properties": {
+          "university_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "University Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "university_ids"
+        ],
+        "title": "DiscoveryStarted",
+        "type": "object"
+      },
       "DraftIn": {
         "additionalProperties": false,
         "properties": {
@@ -4723,6 +4739,90 @@
         "title": "ReferenceCheckIn",
         "type": "object"
       },
+      "RefreshIn": {
+        "additionalProperties": false,
+        "properties": {
+          "field_ids": {
+            "default": [],
+            "items": {
+              "pattern": "^[0-9]{1,5}$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Field Ids",
+            "type": "array"
+          },
+          "max_requests": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Requests"
+          },
+          "years": {
+            "default": 3,
+            "maximum": 6.0,
+            "minimum": 2.0,
+            "title": "Years",
+            "type": "integer"
+          }
+        },
+        "title": "RefreshIn",
+        "type": "object"
+      },
+      "RefreshOut": {
+        "properties": {
+          "added": {
+            "title": "Added",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "found": {
+            "title": "Found",
+            "type": "integer"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "found",
+          "added",
+          "error"
+        ],
+        "title": "RefreshOut",
+        "type": "object"
+      },
       "RunLogRead": {
         "properties": {
           "changed_count": {
@@ -5343,9 +5443,26 @@
         "title": "SimilarityCheckIn",
         "type": "object"
       },
+      "SourceCategory": {
+        "enum": [
+          "official_body",
+          "university_page",
+          "job_board",
+          "funding_api",
+          "professor_lab",
+          "paper_source",
+          "other"
+        ],
+        "title": "SourceCategory",
+        "type": "string"
+      },
       "SourceIn": {
         "additionalProperties": false,
         "properties": {
+          "category": {
+            "$ref": "#/components/schemas/SourceCategory",
+            "default": "other"
+          },
           "check_interval_minutes": {
             "default": 1440,
             "maximum": 525600.0,
@@ -5435,9 +5552,28 @@
         "title": "SourceKind",
         "type": "string"
       },
+      "SourceOrigin": {
+        "enum": [
+          "builtin",
+          "auto",
+          "manual"
+        ],
+        "title": "SourceOrigin",
+        "type": "string"
+      },
       "SourcePatch": {
         "additionalProperties": false,
         "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "check_interval_minutes": {
             "anyOf": [
               {
@@ -5542,12 +5678,27 @@
       "SourceRead": {
         "additionalProperties": false,
         "properties": {
+          "category": {
+            "$ref": "#/components/schemas/SourceCategory",
+            "default": "other"
+          },
           "check_interval_minutes": {
             "default": 1440,
             "maximum": 525600.0,
             "minimum": 5.0,
             "title": "Check Interval Minutes",
             "type": "integer"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
           },
           "content_hash": {
             "anyOf": [
@@ -5583,6 +5734,17 @@
             "title": "Enabled",
             "type": "boolean"
           },
+          "etag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Etag"
+          },
           "fail_count": {
             "title": "Fail Count",
             "type": "integer"
@@ -5610,6 +5772,17 @@
             ],
             "title": "Last Checked"
           },
+          "last_modified": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Modified"
+          },
           "last_success": {
             "anyOf": [
               {
@@ -5634,6 +5807,9 @@
               }
             ],
             "title": "Name"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/SourceOrigin"
           },
           "parser_key": {
             "anyOf": [
@@ -5670,6 +5846,10 @@
           "url",
           "kind",
           "id",
+          "origin",
+          "confidence",
+          "etag",
+          "last_modified",
           "last_checked",
           "last_success",
           "fail_count",
@@ -5931,6 +6111,51 @@
         ],
         "title": "Tier",
         "type": "string"
+      },
+      "TrendOut": {
+        "properties": {
+          "field_id": {
+            "title": "Field Id",
+            "type": "string"
+          },
+          "growth": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Growth"
+          },
+          "topic_id": {
+            "title": "Topic Id",
+            "type": "string"
+          },
+          "topic_name": {
+            "title": "Topic Name",
+            "type": "string"
+          },
+          "works_count": {
+            "title": "Works Count",
+            "type": "integer"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "field_id",
+          "topic_id",
+          "topic_name",
+          "year",
+          "works_count",
+          "growth"
+        ],
+        "title": "TrendOut",
+        "type": "object"
       },
       "UniversityIn": {
         "additionalProperties": false,
@@ -7587,6 +7812,140 @@
         "summary": "Put Collection Paper",
         "tags": [
           "collections"
+        ]
+      }
+    },
+    "/discovery/runs": {
+      "get": {
+        "operationId": "list_runs_discovery_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 50,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 10000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Runs",
+        "tags": [
+          "discovery"
+        ]
+      }
+    },
+    "/discovery/universities/run": {
+      "post": {
+        "operationId": "start_university_discovery_discovery_universities_run_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "university_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "University Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start University Discovery",
+        "tags": [
+          "discovery"
         ]
       }
     },
@@ -12308,6 +12667,46 @@
           },
           {
             "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/SourceCategory"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/SourceOrigin"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -12778,6 +13177,115 @@
         "summary": "Update",
         "tags": [
           "templates"
+        ]
+      }
+    },
+    "/trends": {
+      "get": {
+        "description": "Top growing topics from the cache (newest year with a growth figure per field).",
+        "operationId": "list_trends_trends_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "field_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{1,5}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Field Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TrendOut"
+                  },
+                  "title": "Response List Trends Trends Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Trends",
+        "tags": [
+          "trends"
+        ]
+      }
+    },
+    "/trends/refresh": {
+      "post": {
+        "description": "Fetch topic counts from OpenAlex (budgeted). Without ``field_ids`` the fields of the\nsaved interest profiles are looked up by name.",
+        "operationId": "refresh_trends_trends_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refresh Trends",
+        "tags": [
+          "trends"
         ]
       }
     },

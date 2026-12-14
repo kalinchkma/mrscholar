@@ -1,0 +1,40 @@
+{
+ "meta": {
+  "count": 538279,
+  "page": 1,
+  "per_page": 200,
+  "groups_count": 200
+ },
+ "group_by": [
+  {
+   "key": "https://openalex.org/T10036",
+   "key_display_name": "Advanced Neural Network Applications",
+   "count": 20747
+  },
+  {
+   "key": "https://openalex.org/T10270",
+   "key_display_name": "Blockchain Technology Applications and Security",
+   "count": 16960
+  },
+  {
+   "key": "https://openalex.org/T10028",
+   "key_display_name": "Topic Modeling",
+   "count": 10442
+  },
+  {
+   "key": "https://openalex.org/T10400",
+   "key_display_name": "Network Security and Intrusion Detection",
+   "count": 9416
+  },
+  {
+   "key": "https://openalex.org/T10664",
+   "key_display_name": "Sentiment Analysis and Opinion Mining",
+   "count": 8614
+  },
+  {
+   "key": "https://openalex.org/T10883",
+   "key_display_name": "Ethics and Social Impacts of AI",
+   "count": 8385
+  }
+ ]
+}

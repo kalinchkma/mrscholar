@@ -1,15 +1,17 @@
 """Daily collection job (APScheduler). Started from the app lifespan; never blocks startup."""
 
+import asyncio
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, col, select
 
-from ..models import AppSetting, RunLog, utcnow
+from ..models import AppSetting, DiscoveryRun, InterestProfile, RunLog, utcnow
 from .fetcher import Fetcher
 from .runner import run_and_release, try_start
 
@@ -49,8 +51,138 @@ def _catch_up(engine: Engine, fetcher_factory: Callable[[], Fetcher]) -> None:
         _run_due(engine, fetcher_factory)
 
 
+# Batch-6 automation jobs: id -> (kind in discovery_runs, period, first-run delay in minutes).
+# Delays differ so the jobs never start together; each runs at most one instance at a time.
+DAY = timedelta(days=1)
+WEEK = timedelta(days=7)
+AUTOMATION_JOBS = {
+    "feeds-daily": ("feeds", DAY, 10),
+    "universities-weekly": ("university_pages", WEEK, 25),
+    "professors-daily": ("professors", DAY, 40),
+    "trends-weekly": ("trends", WEEK, 55),
+}
+MISFIRE_GRACE_SECONDS = 3600
+
+
+def _recently_ran(engine: Engine, kind: str, period: timedelta) -> bool:
+    """True when a run of this kind started within 90% of its period (restart catch-up guard)."""
+    cutoff = utcnow() - period * 0.9
+    with Session(engine) as session:
+        last = session.exec(
+            select(DiscoveryRun.started_at)
+            .where(col(DiscoveryRun.kind) == kind)
+            .order_by(col(DiscoveryRun.started_at).desc())
+            .limit(1)
+        ).first()
+    return last is not None and last >= cutoff
+
+
+def _guarded(job_id: str, engine: Engine, work: Callable[[], Awaitable[object]]) -> None:
+    """Run one automation job. Skips when it ran recently; never raises; logs no secrets."""
+    kind, period, _ = AUTOMATION_JOBS[job_id]
+    try:
+        if _recently_ran(engine, kind, period):
+            log.info("job %s skipped: ran recently", job_id)
+            return
+        asyncio.run(work())
+        log.info("job %s finished", job_id)
+    except BaseException as exc:  # a job must never take the scheduler down
+        if isinstance(exc, KeyboardInterrupt | SystemExit):
+            raise
+        # Only the exception type: messages and tracebacks can carry URLs with keys.
+        log.error("job %s failed: %s", job_id, type(exc).__name__)
+
+
+def _openalex_client(engine: Engine, data_dir: Path):
+    from ..research import trends as tr
+
+    with Session(engine) as session:
+        row = session.get(AppSetting, "openalex_mailto")
+        mailto = row.value if row else None
+    return tr.make_client(
+        max_requests=None, mailto=mailto, cache_dir=data_dir / "cache" / "openalex"
+    )
+
+
+def _profile_field_names(engine: Engine) -> list[str]:
+    """Field names of the saved interest profiles (same rule as POST /trends/refresh)."""
+    from ..research import trends as tr
+
+    with Session(engine) as session:
+        rows = session.exec(select(InterestProfile.fields)).all()
+    names: list[str] = []
+    for fields in rows:
+        for f in fields or []:
+            if isinstance(f, str) and f.strip() and f.strip() not in names:
+                names.append(f.strip()[:100])
+    return names[: tr.MAX_FIELDS]
+
+
+async def _job_feeds(engine: Engine) -> None:
+    from .feeds import run_feeds
+
+    await run_feeds(engine)
+
+
+async def _job_universities(engine: Engine) -> None:
+    from .discovery import run_university_discovery
+
+    await run_university_discovery(engine, None, 10)
+
+
+async def _job_professors(engine: Engine, data_dir: Path) -> None:
+    from ..research.professor_discovery import run_professor_discovery
+
+    client = await asyncio.to_thread(_openalex_client, engine, data_dir)
+    try:
+        await run_professor_discovery(engine, client=client)
+    finally:
+        await asyncio.to_thread(client.close)
+
+
+async def _job_trends(engine: Engine, data_dir: Path) -> None:
+    from ..research import trends as tr
+
+    names = await asyncio.to_thread(_profile_field_names, engine)
+    if not names:
+        return
+    client = await asyncio.to_thread(_openalex_client, engine, data_dir)
+    try:
+        ids = await asyncio.to_thread(tr.resolve_field_ids, client, names)
+        if not ids:
+            return
+        year = utcnow().year
+        await tr.compute_trends(engine, ids, [year - 1, year], client=client)
+    finally:
+        await asyncio.to_thread(client.close)
+
+
+def _add_automation_jobs(scheduler: BackgroundScheduler, engine: Engine, data_dir: Path) -> None:
+    work: dict[str, Callable[[], Awaitable[object]]] = {
+        "feeds-daily": lambda: _job_feeds(engine),
+        "universities-weekly": lambda: _job_universities(engine),
+        "professors-daily": lambda: _job_professors(engine, data_dir),
+        "trends-weekly": lambda: _job_trends(engine, data_dir),
+    }
+    now = datetime.now(UTC)
+    for job_id, (_kind, period, delay_min) in AUTOMATION_JOBS.items():
+        scheduler.add_job(
+            _guarded,
+            "interval",
+            seconds=int(period.total_seconds()),
+            start_date=now + timedelta(minutes=delay_min),
+            args=[job_id, engine, work[job_id]],
+            id=job_id,
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=MISFIRE_GRACE_SECONDS,
+        )
+
+
 def start_scheduler(
-    engine: Engine, fetcher_factory: Callable[[], Fetcher] = Fetcher
+    engine: Engine,
+    fetcher_factory: Callable[[], Fetcher] = Fetcher,
+    data_dir: Path | None = None,
 ) -> BackgroundScheduler | None:
     """Start the background scheduler, or return None when disabled or it cannot start."""
     try:
@@ -73,6 +205,8 @@ def start_scheduler(
             args=[engine, fetcher_factory],
             id="collect-catch-up",
         )
+        if data_dir is not None:
+            _add_automation_jobs(scheduler, engine, data_dir)
         scheduler.start()
         return scheduler
     except Exception:

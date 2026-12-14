@@ -68,8 +68,14 @@ def list_sources(
     enabled: bool | None = None,
     is_default: bool | None = None,
     min_fail_count: Annotated[int | None, Query(ge=0, le=1_000_000)] = None,
+    category: Annotated[list[s.SourceCategory] | None, Query(max_length=20)] = None,
+    origin: Annotated[list[s.SourceOrigin] | None, Query(max_length=10)] = None,
 ):
     stmt = select(Source)
+    if category:
+        stmt = stmt.where(Source.category.in_([c.value for c in category]))
+    if origin:
+        stmt = stmt.where(Source.origin.in_([o.value for o in origin]))
     if kind:
         stmt = stmt.where(Source.kind == kind.value)
     if country:

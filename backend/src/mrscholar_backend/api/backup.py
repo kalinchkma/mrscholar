@@ -9,6 +9,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import shutil
 import tempfile
 import threading
 from pathlib import Path
@@ -22,6 +23,7 @@ from starlette.background import BackgroundTask
 from ..collect.engine import RUN_LOCK
 from ..db import init_db
 from ..export import backup as bk
+from ..research import pdfstore
 
 log = logging.getLogger("mrscholar.backup")
 router = APIRouter(tags=["backup"])
@@ -56,12 +58,12 @@ def _snapshot_live(engine: Engine, dest: Path) -> int:
         raw.close()
 
 
-def _make_backup(engine: Engine, workdir: Path) -> Path:
+def _make_backup(engine: Engine, workdir: Path, pdf_dir: Path | None = None) -> Path:
     archive = _temp_path(workdir, ".zip")
     snap = archive.with_name(archive.name + ".sqlite")
     try:
         version = _snapshot_live(engine, snap)
-        bk.write_archive(snap, archive, version)
+        bk.write_archive(snap, archive, version, pdf_dir)
     except BaseException:
         _remove(archive)
         raise
@@ -72,7 +74,10 @@ def _make_backup(engine: Engine, workdir: Path) -> Path:
 
 @router.post("/backup")
 async def create_backup(request: Request) -> FileResponse:
-    archive = await run_in_threadpool(_make_backup, request.app.state.engine, _workdir(request))
+    pdf_dir = pdfstore.folder(request.app.state.settings.data_dir)
+    archive = await run_in_threadpool(
+        _make_backup, request.app.state.engine, _workdir(request), pdf_dir
+    )
     return FileResponse(
         archive,
         media_type="application/zip",
@@ -154,14 +159,19 @@ async def restore_backup(request: Request) -> JSONResponse:
     upload = _temp_path(workdir, ".zip")
     # Staged beside the live file so os.replace is an atomic same-filesystem rename.
     staged = _temp_path(settings.data_dir, ".restore")
+    pdf_stage = Path(tempfile.mkdtemp(prefix="restore-pdfs-", dir=workdir))
     try:
         await _receive_body(request, upload)
         try:
-            await run_in_threadpool(bk.extract_validated, upload, staged)
+            await run_in_threadpool(bk.extract_validated, upload, staged, pdf_stage)
         except bk.InvalidBackup as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
         if not await run_in_threadpool(gate.close_and_drain):
             raise HTTPException(status_code=503, detail="server busy, retry shortly")
+        try:
+            await run_in_threadpool(bk.install_pdfs, pdf_stage, pdfstore.folder(settings.data_dir))
+        except OSError:
+            raise HTTPException(status_code=500, detail="restore failed; data unchanged") from None
         try:
             version = await run_in_threadpool(
                 _swap_database, request.app.state.engine, settings.db_path, staged
@@ -176,5 +186,6 @@ async def restore_backup(request: Request) -> JSONResponse:
         gate.open()
         _remove(upload)
         _remove(staged)
+        shutil.rmtree(pdf_stage, ignore_errors=True)
         RUN_LOCK.release()
         _restore_lock.release()

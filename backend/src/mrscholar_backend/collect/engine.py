@@ -11,7 +11,7 @@ from pathlib import Path
 
 import feedparser
 from sqlalchemy.engine import Engine
-from sqlmodel import Session, col, select
+from sqlmodel import Session, col, or_, select
 
 from ..models import AppSetting, RunLog, Source, utcnow
 from .candidate import ParseContext, ParseError, finalize
@@ -219,6 +219,13 @@ def _select_sources(
     defaults_only: bool = False,
 ) -> list[Source]:
     stmt = select(Source).where(col(Source.enabled).is_(True)).order_by(col(Source.id))
+    # Feed connectors (parser_key "feed_*") run through collect.feeds, not this collector.
+    stmt = stmt.where(
+        or_(
+            col(Source.parser_key).is_(None),
+            ~col(Source.parser_key).startswith("feed_", autoescape=True),
+        )
+    )
     if defaults_only:
         stmt = stmt.where(col(Source.is_default).is_(True))
     if source_ids:

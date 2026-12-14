@@ -9,6 +9,8 @@ import hashlib
 import os
 import re
 import secrets
+import threading
+import time
 from pathlib import Path
 
 from .ids import normalize_doi
@@ -17,8 +19,14 @@ MAX_PDF_BYTES = 50 * 1024 * 1024
 MAGIC = b"%PDF-"
 DOI_SCAN_BYTES = 2 * 1024 * 1024
 FOLDER = "papers"
+_TMP_NAME = re.compile(r"\.incoming-[0-9a-f]{16}\.tmp")
 _SHA = re.compile(r"[0-9a-f]{64}")
 _DOI_RAW = re.compile(rb"10\.\d{4,9}/[-._;()/:A-Za-z0-9]{1,150}")
+
+
+# Serialises every change of "which papers refer to which stored file": attach (finish + commit)
+# and release (check + delete). Re-entrant because release runs inside an attach that failed.
+PDF_LOCK = threading.RLock()
 
 
 class PdfRejected(Exception):
@@ -129,3 +137,29 @@ def safe_filename(title: str, paper_id: int) -> str:
     """ASCII-only download name: a slug of the title plus the id."""
     slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60].strip("-")
     return f"{slug + '-' if slug else ''}{paper_id}.pdf"
+
+
+def sweep_incoming(data_dir: Path, min_age_seconds: float = 60.0) -> int:
+    """Delete leftover ``.incoming-*.tmp`` files (interrupted uploads). Call once at startup.
+
+    Only names this module creates are touched, never symlinks, and files younger than
+    ``min_age_seconds`` are kept. Returns the number of files removed.
+    """
+    removed = 0
+    try:
+        entries = list(os.scandir(folder(data_dir)))
+    except OSError:
+        return 0
+    cutoff = time.time() - min_age_seconds
+    for entry in entries:
+        try:
+            if (
+                _TMP_NAME.fullmatch(entry.name)
+                and entry.is_file(follow_symlinks=False)
+                and entry.stat(follow_symlinks=False).st_mtime <= cutoff
+            ):
+                os.unlink(entry.path)
+                removed += 1
+        except OSError:
+            continue
+    return removed
