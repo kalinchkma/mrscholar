@@ -1,0 +1,30 @@
+{
+  "total": 7,
+  "offset": 0,
+  "data": [
+    {
+      "paperId": "0123456789abcdef0123456789abcdef01234567",
+      "externalIds": {"DOI": "10.1000/SEED1", "ArXiv": "2001.00001"},
+      "title": "Graph neural networks for molecular property prediction",
+      "abstract": "S2 abstract.",
+      "year": 2020,
+      "venue": "J. Graph Learning",
+      "authors": [{"authorId": "1", "name": "Ada Lovelace"}, {"authorId": "2", "name": "Bob Stone"}],
+      "citationCount": 130,
+      "openAccessPdf": {"url": "https://example.org/s2.pdf"},
+      "isOpenAccess": true,
+      "publicationTypes": ["JournalArticle"]
+    },
+    {
+      "paperId": "fedcba9876543210fedcba9876543210fedcba98",
+      "externalIds": {"DOI": "10.1000/s2only"},
+      "title": "Semantic Scholar only paper about graphs",
+      "year": 2019,
+      "authors": [{"authorId": "3", "name": "Dan Brown"}],
+      "citationCount": 5,
+      "openAccessPdf": null,
+      "isOpenAccess": false
+    },
+    {"paperId": "not-an-id", "title": "Bad id"}
+  ]
+}

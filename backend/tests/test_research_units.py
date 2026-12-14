@@ -213,3 +213,40 @@ def test_migration_0003_applies_to_existing_v2_database(tmp_path, monkeypatch):
     assert row == ("Old paper", "kept", "[]", "[]")
     assert con.execute("SELECT count(*) FROM papers_fts WHERE papers_fts MATCH 'kept'").fetchone()
     con.close()
+
+
+def test_migration_0004_applies_to_existing_v3_database(tmp_path, monkeypatch):
+    import sqlite3
+
+    from mrscholar_backend import migrations
+    from mrscholar_backend.config import Settings
+    from mrscholar_backend.db import create_db_engine
+
+    s = Settings(data_dir=tmp_path, token="t")
+    engine = create_db_engine(s)
+    monkeypatch.setattr(
+        migrations, "MIGRATION_MODULES", ["0002_initial_schema", "0003_paper_research_fields"]
+    )
+    assert migrations.migrate(engine) == 3
+    con = sqlite3.connect(s.db_path)
+    con.execute("INSERT INTO papers (title, abstract) VALUES ('Old paper', 'kept')")
+    con.commit()
+    cols = {r[1] for r in con.execute("PRAGMA table_info(papers)")}
+    assert "pdf_sha256" not in cols
+    con.close()
+    monkeypatch.undo()
+    assert migrations.migrate(engine) == migrations.latest_version() >= 4
+    engine.dispose()
+    con = sqlite3.connect(s.db_path)
+    cols = {r[1] for r in con.execute("PRAGMA table_info(papers)")}
+    assert {
+        "semantic_scholar_id",
+        "core_id",
+        "pdf_path",
+        "pdf_sha256",
+        "pdf_size",
+        "pdf_source",
+    } <= cols
+    row = con.execute("SELECT title, abstract, pdf_sha256, core_id FROM papers").fetchone()
+    assert row == ("Old paper", "kept", None, None)
+    con.close()

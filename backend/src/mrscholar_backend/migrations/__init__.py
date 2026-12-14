@@ -18,7 +18,11 @@ from sqlalchemy.engine import Engine
 log = logging.getLogger("mrscholar.migrations")
 
 # Module names start with a digit, so they are loaded with importlib.
-MIGRATION_MODULES = ["0002_initial_schema", "0003_paper_research_fields"]
+MIGRATION_MODULES = [
+    "0002_initial_schema",
+    "0003_paper_research_fields",
+    "0004_paper_sources_and_pdf",
+]
 
 BASE_VERSION = 1
 

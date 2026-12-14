@@ -1568,6 +1568,19 @@
             ],
             "title": "Abstract"
           },
+          "arxiv_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arxiv Id"
+          },
           "authors": {
             "default": [],
             "items": {
@@ -1578,6 +1591,19 @@
             "maxItems": 100,
             "title": "Authors",
             "type": "array"
+          },
+          "core_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Core Id"
           },
           "doi": {
             "anyOf": [
@@ -1591,6 +1617,19 @@
               }
             ],
             "title": "Doi"
+          },
+          "semantic_scholar_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semantic Scholar Id"
           },
           "title": {
             "maxLength": 500,
@@ -3831,6 +3870,56 @@
         "title": "PaperRead",
         "type": "object"
       },
+      "PdfInfo": {
+        "properties": {
+          "paper": {
+            "additionalProperties": true,
+            "title": "Paper",
+            "type": "object"
+          },
+          "paper_id": {
+            "title": "Paper Id",
+            "type": "integer"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "suggested_doi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Doi"
+          }
+        },
+        "required": [
+          "paper_id",
+          "sha256",
+          "size",
+          "path",
+          "source",
+          "paper"
+        ],
+        "title": "PdfInfo",
+        "type": "object"
+      },
       "ProfessorIn": {
         "additionalProperties": false,
         "properties": {
@@ -4695,6 +4784,19 @@
       "SaveIn": {
         "additionalProperties": false,
         "properties": {
+          "arxiv_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arxiv Id"
+          },
           "doi": {
             "anyOf": [
               {
@@ -4910,6 +5012,19 @@
       "SearchIn": {
         "additionalProperties": false,
         "properties": {
+          "author": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
           "limit": {
             "default": 25,
             "maximum": 50.0,
@@ -4949,15 +5064,28 @@
             "type": "integer"
           },
           "q": {
-            "maxLength": 300,
-            "minLength": 1,
-            "title": "Q",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q"
           },
           "sort": {
             "default": "relevance",
             "pattern": "^(relevance|citations|newest)$",
             "title": "Sort",
+            "type": "string"
+          },
+          "source": {
+            "default": "openalex",
+            "pattern": "^(openalex|arxiv|semantic_scholar|core|all)$",
+            "title": "Source",
             "type": "string"
           },
           "work_type": {
@@ -4999,9 +5127,6 @@
             "title": "Year To"
           }
         },
-        "required": [
-          "q"
-        ],
         "title": "SearchIn",
         "type": "object"
       },
@@ -8620,6 +8745,226 @@
         ]
       }
     },
+    "/library/papers/import-pdf": {
+      "post": {
+        "description": "Body: the raw ``application/pdf``. Creates a library paper with ``title`` and attaches the\nPDF. ``suggested_doi`` is a best-effort DOI found in the file (never applied automatically).",
+        "operationId": "import_pdf_as_new_paper_library_papers_import_pdf_post",
+        "parameters": [
+          {
+            "description": "Title of the new library paper",
+            "in": "query",
+            "name": "title",
+            "required": true,
+            "schema": {
+              "description": "Title of the new library paper",
+              "maxLength": 500,
+              "minLength": 1,
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "collection_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Collection Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PdfInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Pdf As New Paper",
+        "tags": [
+          "research"
+        ]
+      }
+    },
+    "/library/papers/{pid}/pdf": {
+      "delete": {
+        "operationId": "delete_pdf_library_papers__pid__pdf_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Pdf",
+        "tags": [
+          "research"
+        ]
+      },
+      "get": {
+        "operationId": "get_pdf_library_papers__pid__pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Pdf",
+        "tags": [
+          "research"
+        ]
+      },
+      "post": {
+        "description": "Body: the raw ``application/pdf``. Attaches a local PDF to an existing library paper.",
+        "operationId": "attach_pdf_library_papers__pid__pdf_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PdfInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Attach Pdf",
+        "tags": [
+          "research"
+        ]
+      }
+    },
+    "/library/papers/{pid}/pdf/download": {
+      "post": {
+        "description": "Download the open-access PDF of a library paper (arXiv, OpenAlex or CORE locations only).",
+        "operationId": "download_oa_pdf_library_papers__pid__pdf_download_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PdfInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Oa Pdf",
+        "tags": [
+          "research"
+        ]
+      }
+    },
     "/opportunities": {
       "get": {
         "operationId": "list_opportunities_opportunities_get",
@@ -10129,7 +10474,7 @@
     },
     "/papers/search": {
       "post": {
-        "description": "OpenAlex works search. A query that is a DOI is looked up directly.",
+        "description": "Search OpenAlex (default), arXiv, Semantic Scholar, CORE or all of them, optionally by\nauthor name. Results found in several sources are merged; each item lists its ``sources``\nand ``source_status`` tells how every requested source answered.",
         "operationId": "search_papers_papers_search_post",
         "requestBody": {
           "content": {
@@ -10162,6 +10507,95 @@
           }
         },
         "summary": "Search Papers",
+        "tags": [
+          "research"
+        ]
+      }
+    },
+    "/papers/search/authors": {
+      "get": {
+        "description": "Find authors by name in OpenAlex (institution, works count, OpenAlex id). Each hit that\nmatches a professor in the directory by OpenAlex id carries that ``professor_id``.",
+        "operationId": "search_author_names_papers_search_authors_get",
+        "parameters": [
+          {
+            "description": "Author name to look for",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "Author name to look for",
+              "maxLength": 200,
+              "minLength": 2,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Author Names",
+        "tags": [
+          "research"
+        ]
+      }
+    },
+    "/papers/search/sources": {
+      "get": {
+        "description": "Which search sources can be used right now (CORE needs an API key).",
+        "operationId": "list_sources_papers_search_sources_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Sources",
         "tags": [
           "research"
         ]
@@ -11163,7 +11597,7 @@
     },
     "/research-check/references": {
       "post": {
-        "description": "Verify each reference against Crossref, then OpenAlex (at most 50 per call).",
+        "description": "Verify each reference against arXiv (when it has an arXiv id), Crossref, then OpenAlex.",
         "operationId": "check_references_research_check_references_post",
         "requestBody": {
           "content": {

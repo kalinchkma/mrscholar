@@ -1,22 +1,44 @@
 """Research paper assistant API: search / similar (/papers), library, citations, checks.
 
 Routers to register: ``papers_router``, ``library_router``, ``citations_router``,
-``check_router``. Outbound calls only go to fixed hosts (OpenAlex, Crossref).
+``check_router``. Outbound calls go to fixed API hosts (OpenAlex, Crossref, arXiv, Semantic
+Scholar, CORE); the only other host contacted is the open-access PDF link an API reported, and
+only through the SSRF guard (see ``research.download``).
 """
 
 from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import AfterValidator, Field, StringConstraints
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
+from pydantic import AfterValidator, Field, StringConstraints, model_validator
 from sqlalchemy import func, text
 from sqlmodel import Session, col, select
 
 from .. import schemas as s
 from ..models import AppSetting, CollectionPaper, Paper, PaperCollection
 from ..professors.openalex import CROSSREF_URL, OpenAlexClient, OpenAlexError
-from ..research import analysis, citations, library, refcheck, similarity, sources
-from ..research.ids import normalize_doi, normalize_work_id
+from ..research import (
+    analysis,
+    citations,
+    clients,
+    download,
+    external,
+    library,
+    pdfstore,
+    refcheck,
+    similarity,
+    sources,
+)
+from ..research.ids import (
+    normalize_arxiv_id,
+    normalize_author_id,
+    normalize_core_id,
+    normalize_doi,
+    normalize_s2_id,
+    normalize_work_id,
+)
 from .deps import Crud, PageDep, SessionDep, get_or_404, make_page, not_found, paginate
 
 papers_router = APIRouter(prefix="/papers", tags=["research"])
@@ -58,6 +80,25 @@ def crossref_client(request: Request) -> OpenAlexClient:
     return _factory(request, "crossref_client_factory", CROSSREF_URL, "crossref")()
 
 
+def _source_client(request: Request, attr: str, cls: type[Any], folder: str) -> Any:
+    custom = getattr(request.app.state, attr, None)
+    if custom is not None:
+        return custom()
+    return cls(cache_dir=request.app.state.settings.data_dir / "cache" / folder)
+
+
+def arxiv_client(request: Request) -> clients.ArxivClient:
+    return _source_client(request, "arxiv_client_factory", clients.ArxivClient, "arxiv")
+
+
+def s2_client(request: Request) -> clients.SemanticScholarClient:
+    return _source_client(request, "s2_client_factory", clients.SemanticScholarClient, "s2")
+
+
+def core_client(request: Request) -> clients.CoreClient:
+    return _source_client(request, "core_client_factory", clients.CoreClient, "core")
+
+
 def _upstream(exc: Exception) -> HTTPException:
     return HTTPException(status_code=502, detail="the paper service could not be reached")
 
@@ -65,8 +106,22 @@ def _upstream(exc: Exception) -> HTTPException:
 # ---------------------------------------------------------------- search
 
 
+SOURCE_NAMES = ("openalex", "semantic_scholar", "arxiv", "core")
+
+
 class SearchIn(s.Schema):
-    q: Query300
+    q: Query300 | None = None
+    author: (
+        Annotated[
+            str,
+            StringConstraints(strip_whitespace=True, min_length=2, max_length=200),
+            AfterValidator(s._no_nul),
+        ]
+        | None
+    ) = None
+    source: Annotated[str, Field(pattern="^(openalex|arxiv|semantic_scholar|core|all)$")] = (
+        "openalex"
+    )
     year_from: Annotated[int, Field(ge=1500, le=2200)] | None = None
     year_to: Annotated[int, Field(ge=1500, le=2200)] | None = None
     open_access: bool | None = None
@@ -76,6 +131,12 @@ class SearchIn(s.Schema):
     limit: Annotated[int, Field(ge=1, le=50)] = 25
     page: Annotated[int, Field(ge=1, le=100)] = 1
 
+    @model_validator(mode="after")
+    def _has_query(self) -> "SearchIn":
+        if self.q is None and self.author is None:
+            raise ValueError("give q, author or both")
+        return self
+
 
 def _decorate(session: Session, works: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Add professor links to authors and the library id of papers already saved."""
@@ -83,49 +144,229 @@ def _decorate(session: Session, works: list[dict[str, Any]]) -> list[dict[str, A
     out = []
     for w, au in zip(works, authors, strict=True):
         row = None
-        if w["openalex_id"]:
-            row = session.exec(
-                select(Paper.id).where(Paper.openalex_id == w["openalex_id"])
-            ).first()
-        if row is None and w["doi"]:
-            row = session.exec(select(Paper.id).where(Paper.doi == w["doi"])).first()
+        for column, value in (
+            (Paper.openalex_id, w.get("openalex_id")),
+            (Paper.doi, w.get("doi")),
+            (Paper.arxiv_id, w.get("arxiv_id")),
+            (Paper.semantic_scholar_id, w.get("semantic_scholar_id")),
+            (Paper.core_id, w.get("core_id")),
+        ):
+            if row is None and value:
+                row = session.exec(select(Paper.id).where(column == value)).first()
         out.append({**w, "authors": au, "library_paper_id": row})
     return out
 
 
-@papers_router.post("/search")
-def search_papers(body: SearchIn, request: Request, session: SessionDep):
-    """OpenAlex works search. A query that is a DOI is looked up directly."""
-    if body.year_from and body.year_to and body.year_from > body.year_to:
-        raise HTTPException(status_code=422, detail="year_from is after year_to")
+class _Skip(Exception):
+    """A source cannot honour the request (reason is shown to the user)."""
+
+
+def _run_openalex(request: Request, body: SearchIn) -> tuple[list[dict[str, Any]], int]:
     client = openalex_client(request)
     try:
-        doi = normalize_doi(body.q)
-        if doi:
-            items, total = sources.works_by_doi(client, [doi]), 1
+        doi = normalize_doi(body.q) if body.q else None
+        if doi and not body.author:
+            return sources.works_by_doi(client, [doi]), 1
+        author_ids: list[str] = []
+        if body.author:
+            found, _ = sources.search_authors(client, name=body.author, limit=5)
+            author_ids = [a for a in (normalize_author_id(x["openalex_id"]) for x in found) if a]
+            if not author_ids:
+                return [], 0
+        return sources.search_works(
+            client,
+            q=body.q or "",
+            year_from=body.year_from,
+            year_to=body.year_to,
+            open_access=body.open_access,
+            min_citations=body.min_citations,
+            work_type=body.work_type,
+            sort=body.sort,
+            limit=body.limit,
+            page=body.page,
+            author_ids=author_ids,
+        )
+    finally:
+        client.close()
+
+
+def _plain_query_only(body: SearchIn) -> None:
+    if body.q and normalize_doi(body.q):
+        raise _Skip("DOI lookups are answered by OpenAlex")
+
+
+def _run_semantic_scholar(request: Request, body: SearchIn) -> tuple[list[dict[str, Any]], int]:
+    _plain_query_only(body)
+    if body.work_type:
+        raise _Skip("work_type is not supported by this source")
+    if body.open_access is False:
+        raise _Skip("open_access=false is not supported by this source")
+    client = s2_client(request)
+    try:
+        return external.search_semantic_scholar(
+            client,
+            q=body.q,
+            author=body.author,
+            year_from=body.year_from,
+            year_to=body.year_to,
+            open_access=body.open_access,
+            min_citations=body.min_citations,
+            limit=body.limit,
+            page=body.page,
+        )
+    finally:
+        client.close()
+
+
+def _run_arxiv(request: Request, body: SearchIn) -> tuple[list[dict[str, Any]], int]:
+    _plain_query_only(body)
+    if body.work_type or body.min_citations:
+        raise _Skip("arXiv has no citation counts or work types")
+    if body.open_access is False:
+        raise _Skip("every arXiv paper is open access")
+    client = arxiv_client(request)
+    try:
+        by_id = normalize_arxiv_id(body.q) if body.q and not body.author else None
+        if by_id:
+            works = external.arxiv_by_ids(client, [by_id])
+            return works, len(works)
+        return external.search_arxiv(
+            client,
+            q=body.q,
+            author=body.author,
+            year_from=body.year_from,
+            year_to=body.year_to,
+            sort=body.sort,
+            limit=body.limit,
+            page=body.page,
+        )
+    finally:
+        client.close()
+
+
+def _run_core(request: Request, body: SearchIn) -> tuple[list[dict[str, Any]], int]:
+    _plain_query_only(body)
+    if body.work_type or body.min_citations:
+        raise _Skip("CORE has no citation filter or work types here")
+    if body.open_access is False:
+        raise _Skip("every CORE paper is open access")
+    client = core_client(request)
+    try:
+        return external.search_core(
+            client,
+            q=body.q,
+            author=body.author,
+            year_from=body.year_from,
+            year_to=body.year_to,
+            limit=body.limit,
+            page=body.page,
+        )
+    finally:
+        client.close()
+
+
+_RUNNERS = {
+    "openalex": _run_openalex,
+    "semantic_scholar": _run_semantic_scholar,
+    "arxiv": _run_arxiv,
+    "core": _run_core,
+}
+
+
+def _interleave(groups: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """Rank 1 of every source, then rank 2 ..., so that cutting the merged list keeps the best
+    of each source."""
+    longest = max((len(g) for g in groups), default=0)
+    return [g[i] for i in range(longest) for g in groups if i < len(g)]
+
+
+@papers_router.post("/search")
+def search_papers(body: SearchIn, request: Request, session: SessionDep):
+    """Search OpenAlex (default), arXiv, Semantic Scholar, CORE or all of them, optionally by
+    author name. Results found in several sources are merged; each item lists its ``sources``
+    and ``source_status`` tells how every requested source answered."""
+    if body.year_from and body.year_to and body.year_from > body.year_to:
+        raise HTTPException(status_code=422, detail="year_from is after year_to")
+    wanted = SOURCE_NAMES if body.source == "all" else (body.source,)
+    status: dict[str, dict[str, Any]] = {}
+    groups: list[list[dict[str, Any]]] = []
+    totals: list[int] = []
+    for name in wanted:
+        try:
+            items, total = _RUNNERS[name](request, body)
+        except _Skip as exc:
+            status[name] = {"status": "skipped", "message": str(exc), "count": 0}
+        except clients.SourceUnavailable as exc:
+            status[name] = {"status": "unavailable", "message": str(exc), "count": 0}
+        except (OpenAlexError, clients.SourceError, ValueError):
+            status[name] = {
+                "status": "error",
+                "message": "the source could not be reached",
+                "count": 0,
+            }
         else:
-            items, total = sources.search_works(
-                client,
-                q=body.q,
-                year_from=body.year_from,
-                year_to=body.year_to,
-                open_access=body.open_access,
-                min_citations=body.min_citations,
-                work_type=body.work_type,
-                sort=body.sort,
-                limit=body.limit,
-                page=body.page,
-            )
+            status[name] = {"status": "ok", "count": len(items), "total": total}
+            groups.append(items)
+            totals.append(total)
+    if not groups and any(v["status"] == "error" for v in status.values()):
+        raise HTTPException(status_code=502, detail="the paper service could not be reached")
+    if len(groups) == 1:
+        merged, total = groups[0], totals[0]
+    else:
+        flat = _interleave(groups)
+        merged = external.merge_works([flat])
+        total = max(sum(totals) - (len(flat) - len(merged)), len(merged))
+        merged = merged[: body.limit]
+    return {
+        "items": _decorate(session, merged),
+        "total": total,
+        "limit": body.limit,
+        "offset": (body.page - 1) * body.limit,
+        "source_status": status,
+    }
+
+
+@papers_router.get("/search/sources")
+def list_sources(request: Request):
+    """Which search sources can be used right now (CORE needs an API key)."""
+    core = core_client(request)
+    try:
+        core_ok = core.available
+    finally:
+        core.close()
+    return {
+        "items": [
+            {"id": "openalex", "available": True},
+            {"id": "semantic_scholar", "available": True},
+            {"id": "arxiv", "available": True},
+            {"id": "core", "available": core_ok},
+        ]
+    }
+
+
+@papers_router.get("/search/authors")
+def search_author_names(
+    request: Request,
+    session: SessionDep,
+    q: Annotated[str, Query(min_length=2, max_length=200, description="Author name to look for")],
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    page: Annotated[int, Query(ge=1, le=100)] = 1,
+):
+    """Find authors by name in OpenAlex (institution, works count, OpenAlex id). Each hit that
+    matches a professor in the directory by OpenAlex id carries that ``professor_id``."""
+    if "\x00" in q or not q.strip():
+        raise HTTPException(status_code=422, detail="not a valid name")
+    client = openalex_client(request)
+    try:
+        items, total = sources.search_authors(client, name=q.strip(), limit=limit, page=page)
     except OpenAlexError as exc:
         raise _upstream(exc) from None
     finally:
         client.close()
-    return {
-        "items": _decorate(session, items),
-        "total": total,
-        "limit": body.limit,
-        "offset": (body.page - 1) * body.limit,
-    }
+    short = {a: x for x in items if (a := normalize_author_id(x["openalex_id"]))}
+    pmap = library.professor_map(session, set(short))
+    out = [{**x, "professor_id": pmap.get(a)} for a, x in short.items()]
+    return {"items": out, "total": total, "limit": limit, "offset": (page - 1) * limit}
 
 
 @papers_router.get("/doi/{doi:path}")
@@ -201,11 +442,15 @@ class ManualPaper(s.Schema):
     authors: Annotated[list[s.Short], Field(max_length=100)] = []
     doi: s.Short | None = None
     abstract: s.OptText | None = None
+    arxiv_id: s.Tiny | None = None
+    semantic_scholar_id: s.Tiny | None = None
+    core_id: s.Tiny | None = None
 
 
 class SaveIn(s.Schema):
     doi: s.Short | None = None
     openalex_id: s.Tiny | None = None
+    arxiv_id: s.Tiny | None = None
     manual: ManualPaper | None = None
     notes: s.OptText | None = None
     tags: s.StrList = []
@@ -298,15 +543,40 @@ def list_library_papers(
 
 
 def _resolve_work(body: SaveIn, request: Request) -> dict[str, Any]:
-    given = [x for x in (body.doi, body.openalex_id, body.manual) if x]
+    given = [x for x in (body.doi, body.openalex_id, body.arxiv_id, body.manual) if x]
     if len(given) != 1:
-        raise HTTPException(status_code=422, detail="give exactly one of doi, openalex_id, manual")
+        raise HTTPException(
+            status_code=422, detail="give exactly one of doi, openalex_id, arxiv_id, manual"
+        )
+    if body.arxiv_id:
+        aid = normalize_arxiv_id(body.arxiv_id)
+        if aid is None:
+            raise HTTPException(status_code=422, detail="not a valid arXiv id")
+        ax = arxiv_client(request)
+        try:
+            found_ax = external.arxiv_by_ids(ax, [aid])
+        except clients.SourceError as exc:
+            raise _upstream(exc) from None
+        finally:
+            ax.close()
+        if not found_ax:
+            raise not_found("paper")
+        return found_ax[0]
     if body.manual:
         m = body.manual
         doi = normalize_doi(m.doi) if m.doi else None
         if m.doi and doi is None:
             raise HTTPException(status_code=422, detail="not a valid DOI")
+        ids = {
+            "arxiv_id": (normalize_arxiv_id(m.arxiv_id), m.arxiv_id),
+            "semantic_scholar_id": (normalize_s2_id(m.semantic_scholar_id), m.semantic_scholar_id),
+            "core_id": (normalize_core_id(m.core_id), m.core_id),
+        }
+        for key, (clean, given_id) in ids.items():
+            if given_id and clean is None:
+                raise HTTPException(status_code=422, detail=f"not a valid {key}")
         return {
+            **{k: v[0] for k, v in ids.items()},
             "title": m.title,
             "year": m.year,
             "venue": m.venue,
@@ -376,6 +646,248 @@ def remove_paper(cid: int, pid: int, session: SessionDep) -> None:
         raise not_found("paper in collection")
     session.delete(link)
     session.commit()
+
+
+# ---------------------------------------------------------------- PDFs
+
+
+class PdfInfo(s.ReadSchema):
+    paper_id: int
+    sha256: str
+    size: int
+    path: str
+    source: str
+    suggested_doi: str | None = None
+    paper: dict[str, Any]
+
+
+def _pdf_info(paper: Paper, suggested_doi: str | None = None) -> dict[str, Any]:
+    return {
+        "paper_id": paper.id,
+        "sha256": paper.pdf_sha256,
+        "size": paper.pdf_size,
+        "path": paper.pdf_path,
+        "source": paper.pdf_source,
+        "suggested_doi": suggested_doi,
+        "paper": library.paper_view(paper, library.author_entries(paper)),
+    }
+
+
+def _release_file(session: Session, data_dir: Any, sha: str) -> None:
+    """Delete a stored PDF once no paper refers to it any more (identical files are shared)."""
+    still = session.exec(select(Paper.id).where(Paper.pdf_sha256 == sha)).first()
+    if still is None:
+        pdfstore.remove_file(data_dir, sha)
+
+
+def _set_pdf(paper: Paper, sha: str, size: int, source: str) -> None:
+    paper.pdf_sha256 = sha
+    paper.pdf_size = size
+    paper.pdf_path = pdfstore.relative_path(sha)
+    paper.pdf_source = source
+
+
+def _oa_pdf_urls(request: Request, paper: Paper) -> list[Any]:
+    """Lazily yield open-access PDF links, only from what arXiv, OpenAlex and CORE report."""
+
+    def arxiv() -> list[str]:
+        aid = normalize_arxiv_id(paper.arxiv_id)
+        return [f"https://arxiv.org/pdf/{aid}"] if aid else []
+
+    def openalex() -> list[str]:
+        client = openalex_client(request)
+        try:
+            wid = normalize_work_id(paper.openalex_id)
+            doi = normalize_doi(paper.doi)
+            if wid:
+                found = sources.works_by_ids(client, [wid])
+            elif doi:
+                found = sources.works_by_doi(client, [doi])
+            else:
+                return []
+        finally:
+            client.close()
+        return [w["pdf_url"] for w in found if w.get("pdf_url")]
+
+    def core() -> list[str]:
+        doi = normalize_doi(paper.doi)
+        client = core_client(request)
+        try:
+            if not doi or not client.available:
+                return []
+            url = external.core_pdf_for_doi(client, doi)
+        finally:
+            client.close()
+        return [url] if url else []
+
+    return [arxiv, openalex, core]
+
+
+@library_router.post("/papers/{pid}/pdf/download", response_model=PdfInfo, status_code=201)
+def download_oa_pdf(pid: int, request: Request, session: SessionDep):
+    """Download the open-access PDF of a library paper (arXiv, OpenAlex or CORE locations only)."""
+    paper = get_or_404(session, Paper, pid, "paper")
+    if paper.pdf_sha256:
+        raise HTTPException(status_code=409, detail="this paper already has a PDF")
+    data_dir = request.app.state.settings.data_dir
+    options = getattr(request.app.state, "pdf_download_options", {})
+    tried = 0
+    failure = "the PDF could not be downloaded"
+    for finder in _oa_pdf_urls(request, paper):
+        try:
+            urls = finder()
+        except (OpenAlexError, clients.SourceError):
+            continue  # one location source being down does not stop the next one
+        for url in dict.fromkeys(urls):
+            tried += 1
+            sink = pdfstore.PdfSink(data_dir)
+            try:
+                download.download_pdf(url, sink, **options)
+                sha, size = sink.finish()
+            except (download.DownloadError, pdfstore.PdfRejected) as exc:
+                sink.abort()
+                failure = f"the PDF could not be downloaded: {exc}"
+                continue
+            except OSError:
+                sink.abort()
+                raise HTTPException(status_code=500, detail="could not store the PDF") from None
+            session.refresh(paper)
+            if paper.pdf_sha256:
+                _release_file(session, data_dir, sha)
+                raise HTTPException(status_code=409, detail="this paper already has a PDF")
+            _set_pdf(paper, sha, size, "download")
+            session.add(paper)
+            try:
+                session.commit()
+            except Exception:
+                session.rollback()
+                _release_file(session, data_dir, sha)
+                raise
+            session.refresh(paper)
+            return _pdf_info(paper)
+    if tried == 0:
+        raise HTTPException(status_code=422, detail="no open-access PDF location is known")
+    raise HTTPException(status_code=502, detail=failure)
+
+
+async def _receive_pdf(request: Request, data_dir: Any) -> tuple[str, int, Any]:
+    """Stream the raw request body into papers/ (size cap, %PDF- check). -> (sha256, size, path)."""
+    ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if ctype not in ("application/pdf", "application/octet-stream"):
+        raise HTTPException(status_code=422, detail="send the PDF as an application/pdf body")
+    declared = request.headers.get("content-length")
+    if declared is not None:
+        if not declared.isdigit():
+            raise HTTPException(status_code=422, detail="invalid Content-Length")
+        if int(declared) > pdfstore.MAX_PDF_BYTES:
+            raise HTTPException(status_code=413, detail="the PDF is too large")
+    sink = pdfstore.PdfSink(data_dir)
+    try:
+        async for chunk in request.stream():
+            sink.write(chunk)
+        sha, size = await run_in_threadpool(sink.finish)
+    except pdfstore.PdfRejected as exc:
+        sink.abort()
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
+    except BaseException:
+        sink.abort()
+        raise
+    path = pdfstore.path_for(data_dir, sha)
+    return sha, size, path
+
+
+def _attach_pdf(request: Request, pid: int, sha: str, size: int, path: Any) -> dict[str, Any]:
+    with Session(request.app.state.engine) as session:
+        paper = get_or_404(session, Paper, pid, "paper")
+        if paper.pdf_sha256:
+            _release_file(session, request.app.state.settings.data_dir, sha)
+            raise HTTPException(status_code=409, detail="this paper already has a PDF")
+        _set_pdf(paper, sha, size, "import")
+        session.add(paper)
+        session.commit()
+        session.refresh(paper)
+        return _pdf_info(paper, pdfstore.suggest_doi(path))
+
+
+def _precheck_paper(request: Request, pid: int) -> None:
+    with Session(request.app.state.engine) as session:
+        paper = get_or_404(session, Paper, pid, "paper")
+        if paper.pdf_sha256:
+            raise HTTPException(status_code=409, detail="this paper already has a PDF")
+
+
+@library_router.post("/papers/import-pdf", response_model=PdfInfo, status_code=201)
+async def import_pdf_as_new_paper(
+    request: Request,
+    title: Annotated[s.Title, Query(description="Title of the new library paper")],
+    collection_id: int | None = None,
+):
+    """Body: the raw ``application/pdf``. Creates a library paper with ``title`` and attaches the
+    PDF. ``suggested_doi`` is a best-effort DOI found in the file (never applied automatically)."""
+    data_dir = request.app.state.settings.data_dir
+    if collection_id is not None:
+        with Session(request.app.state.engine) as session:
+            get_or_404(session, PaperCollection, collection_id, "collection")
+    sha, size, path = await _receive_pdf(request, data_dir)
+
+    def create() -> dict[str, Any]:
+        with Session(request.app.state.engine) as session:
+            paper = Paper(title=title)
+            _set_pdf(paper, sha, size, "import")
+            session.add(paper)
+            session.flush()
+            if collection_id is not None:
+                library.set_membership(session, collection_id, paper, None, [])
+            session.commit()
+            session.refresh(paper)
+            return _pdf_info(paper, pdfstore.suggest_doi(path))
+
+    try:
+        return await run_in_threadpool(create)
+    except HTTPException:
+        raise
+    except Exception:
+        with Session(request.app.state.engine) as session:
+            _release_file(session, data_dir, sha)
+        raise
+
+
+@library_router.post("/papers/{pid}/pdf", response_model=PdfInfo, status_code=201)
+async def attach_pdf(pid: int, request: Request):
+    """Body: the raw ``application/pdf``. Attaches a local PDF to an existing library paper."""
+    await run_in_threadpool(_precheck_paper, request, pid)
+    sha, size, path = await _receive_pdf(request, request.app.state.settings.data_dir)
+    return await run_in_threadpool(_attach_pdf, request, pid, sha, size, path)
+
+
+@library_router.get("/papers/{pid}/pdf")
+def get_pdf(pid: int, request: Request, session: SessionDep):
+    paper = get_or_404(session, Paper, pid, "paper")
+    path = pdfstore.path_for(request.app.state.settings.data_dir, paper.pdf_sha256)
+    if path is None or not path.is_file():
+        raise not_found("pdf")
+    name = pdfstore.safe_filename(paper.title, pid)
+    return FileResponse(
+        path,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@library_router.delete("/papers/{pid}/pdf", status_code=204)
+def delete_pdf(pid: int, request: Request, session: SessionDep) -> None:
+    paper = get_or_404(session, Paper, pid, "paper")
+    sha = paper.pdf_sha256
+    if not sha:
+        raise not_found("pdf")
+    paper.pdf_sha256 = paper.pdf_size = paper.pdf_path = paper.pdf_source = None
+    session.add(paper)
+    session.commit()
+    _release_file(session, request.app.state.settings.data_dir, sha)
 
 
 def _collection_papers(session: Session, cid: int) -> list[Paper]:
@@ -492,13 +1004,18 @@ class ReferenceCheckIn(s.Schema):
 
 @check_router.post("/references")
 def check_references(body: ReferenceCheckIn, request: Request):
-    """Verify each reference against Crossref, then OpenAlex (at most 50 per call)."""
-    crossref, openalex = crossref_client(request), openalex_client(request)
+    """Verify each reference against arXiv (when it has an arXiv id), Crossref, then OpenAlex."""
+    crossref, openalex, arxiv = (
+        crossref_client(request),
+        openalex_client(request),
+        arxiv_client(request),
+    )
     try:
-        results = refcheck.check_references(body.text, crossref, openalex)
+        results = refcheck.check_references(body.text, crossref, openalex, arxiv)
     finally:
         crossref.close()
         openalex.close()
+        arxiv.close()
     counts: dict[str, int] = {}
     for r in results:
         counts[r["status"]] = counts.get(r["status"], 0) + 1

@@ -50,19 +50,37 @@ def with_professors(
 
 
 def upsert_paper(session: Session, work: dict[str, Any], existing: Paper | None = None) -> Paper:
-    """Insert or update a Paper from a normalised work dict. Matches by OpenAlex id, then DOI."""
+    """Insert or update a Paper from a normalised work dict.
+
+    Matches by OpenAlex id, then DOI, then arXiv id, Semantic Scholar id and CORE id.
+    """
     doi = normalize_doi(work.get("doi"))
     oa = work.get("openalex_id")
+    arxiv = work.get("arxiv_id")
     paper = existing
     if oa and paper is None:
         paper = session.exec(select(Paper).where(Paper.openalex_id == oa)).first()
     if paper is None and doi:
         paper = session.exec(select(Paper).where(Paper.doi == doi)).first()
+    for column, value in (
+        (Paper.arxiv_id, arxiv),
+        (Paper.semantic_scholar_id, work.get("semantic_scholar_id")),
+        (Paper.core_id, work.get("core_id")),
+    ):
+        if paper is None and value:
+            paper = session.exec(select(Paper).where(column == value)).first()
     if paper is None:
         paper = Paper(title=work["title"])
     paper.title = work["title"]
     paper.doi = paper.doi or doi
     paper.openalex_id = paper.openalex_id or oa
+    if arxiv and not paper.arxiv_id:
+        taken = session.exec(select(Paper.id).where(Paper.arxiv_id == arxiv)).first()
+        if taken is None:  # the column is unique: never steal another row's id
+            paper.arxiv_id = arxiv
+    for key in ("semantic_scholar_id", "core_id"):
+        if work.get(key) and not getattr(paper, key):
+            setattr(paper, key, work[key])
     for key in ("abstract", "year", "venue", "citations", "oa_url", "work_type"):
         if work.get(key) is not None:
             setattr(paper, key, work[key])
@@ -101,6 +119,9 @@ def paper_view(paper: Paper, authors: list[dict[str, Any]]) -> dict[str, Any]:
         "id": paper.id,
         "doi": paper.doi,
         "openalex_id": paper.openalex_id,
+        "arxiv_id": paper.arxiv_id,
+        "semantic_scholar_id": paper.semantic_scholar_id,
+        "core_id": paper.core_id,
         "title": paper.title,
         "abstract": paper.abstract,
         "year": paper.year,
@@ -110,4 +131,8 @@ def paper_view(paper: Paper, authors: list[dict[str, Any]]) -> dict[str, Any]:
         "oa_url": paper.oa_url,
         "work_type": paper.work_type,
         "topics": paper.topics,
+        "has_pdf": bool(paper.pdf_sha256),
+        "pdf_size": paper.pdf_size,
+        "pdf_sha256": paper.pdf_sha256,
+        "pdf_source": paper.pdf_source,
     }

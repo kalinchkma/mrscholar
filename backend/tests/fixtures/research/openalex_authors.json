@@ -1,0 +1,21 @@
+{
+  "meta": {"count": 2},
+  "results": [
+    {
+      "id": "https://openalex.org/A1",
+      "display_name": "Ada Lovelace",
+      "orcid": "https://orcid.org/0000-0000-0000-0001",
+      "works_count": 40,
+      "cited_by_count": 900,
+      "last_known_institutions": [{"display_name": "MIT", "country_code": "US"}]
+    },
+    {
+      "id": "https://openalex.org/A99",
+      "display_name": "Ada Lovelace",
+      "works_count": 3,
+      "cited_by_count": 4,
+      "last_known_institutions": []
+    },
+    {"id": "junk", "display_name": "Bad"}
+  ]
+}

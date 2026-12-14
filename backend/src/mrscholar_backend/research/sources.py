@@ -5,11 +5,18 @@ import re
 from typing import Any
 
 from ..professors.openalex import OpenAlexClient, OpenAlexError, short_id
-from .ids import full_work_id, normalize_doi, normalize_work_id
+from .external import blank_work
+from .ids import (
+    arxiv_from_doi,
+    full_work_id,
+    normalize_author_id,
+    normalize_doi,
+    normalize_work_id,
+)
 
 WORK_FIELDS = (
     "id,doi,title,publication_year,cited_by_count,authorships,primary_location,"
-    "open_access,type,abstract_inverted_index,referenced_works,topics,keywords"
+    "open_access,best_oa_location,type,abstract_inverted_index,referenced_works,topics,keywords"
 )
 _TYPE = re.compile(r"[a-z][a-z-]{2,29}")
 SORTS = {
@@ -83,25 +90,33 @@ def normalize_work(w: dict[str, Any]) -> dict[str, Any] | None:
     cites = w.get("cited_by_count")
     year = w.get("publication_year")
     url = oa.get("oa_url")
-    return {
-        "openalex_id": full_work_id(wid),
-        "doi": normalize_doi(w.get("doi")),
-        "title": title,
-        "year": year if isinstance(year, int) and 1500 <= year <= 2200 else None,
-        "venue": _s(_dict(loc.get("source")).get("display_name"), 300),
-        "authors": authors,
-        "institutions": institutions[:100],
-        "citations": cites if isinstance(cites, int) and cites >= 0 else None,
-        "oa_url": url
+    pdf = _dict(w.get("best_oa_location")).get("pdf_url")
+    pdf_url = (
+        pdf if isinstance(pdf, str) and pdf.startswith("https://") and len(pdf) <= 2048 else None
+    )
+    doi = normalize_doi(w.get("doi"))
+    return blank_work(
+        "openalex",
+        title,
+        openalex_id=full_work_id(wid),
+        doi=doi,
+        arxiv_id=arxiv_from_doi(doi),
+        year=year if isinstance(year, int) and 1500 <= year <= 2200 else None,
+        venue=_s(_dict(loc.get("source")).get("display_name"), 300),
+        authors=authors,
+        institutions=institutions[:100],
+        citations=cites if isinstance(cites, int) and cites >= 0 else None,
+        oa_url=url
         if isinstance(url, str) and url.startswith("https://") and len(url) <= 2048
         else None,
-        "is_oa": bool(oa.get("is_oa")),
-        "work_type": _s(w.get("type"), 64),
-        "abstract": abstract_text(w.get("abstract_inverted_index")),
-        "topics": topics[:20],
-        "topic_ids": topic_ids,
-        "referenced_works": refs,
-    }
+        pdf_url=pdf_url,
+        is_oa=bool(oa.get("is_oa")),
+        work_type=_s(w.get("type"), 64),
+        abstract=abstract_text(w.get("abstract_inverted_index")),
+        topics=topics[:20],
+        topic_ids=topic_ids,
+        referenced_works=refs,
+    )
 
 
 def _works(client: OpenAlexClient, params: dict[str, str]) -> tuple[list[dict[str, Any]], int]:
@@ -127,8 +142,12 @@ def search_works(
     sort: str = "relevance",
     limit: int = 25,
     page: int = 1,
+    author_ids: list[str] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     filters: list[str] = []
+    ids = [a for a in (normalize_author_id(x) for x in author_ids or []) if a]
+    if ids:
+        filters.append("author.id:" + "|".join(ids))
     if year_from is not None or year_to is not None:
         filters.append(f"publication_year:{year_from or 1500}-{year_to or 2200}")
     if open_access is not None:
@@ -139,12 +158,58 @@ def search_works(
         if not _TYPE.fullmatch(work_type):
             raise ValueError("bad work type")
         filters.append(f"type:{work_type}")
-    params = {"search": q, "per_page": str(limit), "page": str(page)}
+    params = {"per_page": str(limit), "page": str(page)}
+    if q:
+        params["search"] = q
     if filters:
         params["filter"] = ",".join(filters)
     if SORTS.get(sort):
         params["sort"] = SORTS[sort] or ""
     return _works(client, params)
+
+
+def search_authors(
+    client: OpenAlexClient, *, name: str, limit: int = 10, page: int = 1
+) -> tuple[list[dict[str, Any]], int]:
+    """OpenAlex authors matching ``name``: id, institution, works count, citations."""
+    data = client.get(
+        "authors",
+        {
+            "search": name,
+            "per_page": str(limit),
+            "page": str(page),
+            "select": "id,display_name,orcid,works_count,cited_by_count,last_known_institutions",
+        },
+    )
+    res = data.get("results")
+    if not isinstance(res, list):
+        raise OpenAlexError("OpenAlex returned an unexpected document")
+    items: list[dict[str, Any]] = []
+    for r in res:
+        if not isinstance(r, dict):
+            continue
+        aid = short_id(r.get("id"))
+        display = _s(r.get("display_name"), 200)
+        if not aid or not display:
+            continue
+        insts = [i for i in (r.get("last_known_institutions") or [])[:3] if isinstance(i, dict)]
+        first = insts[0] if insts else {}
+        works, cites = r.get("works_count"), r.get("cited_by_count")
+        orcid = r.get("orcid")
+        items.append(
+            {
+                "openalex_id": "https://openalex.org/" + aid,
+                "name": display,
+                "orcid": orcid if isinstance(orcid, str) and orcid.startswith("https://") else None,
+                "institution": _s(first.get("display_name"), 300),
+                "institution_country": _s(first.get("country_code"), 8),
+                "institutions": [n for n in (_s(i.get("display_name"), 300) for i in insts) if n],
+                "works_count": works if isinstance(works, int) and works >= 0 else None,
+                "citations": cites if isinstance(cites, int) and cites >= 0 else None,
+            }
+        )
+    count = _dict(data.get("meta")).get("count")
+    return items, count if isinstance(count, int) else len(items)
 
 
 def works_by_doi(client: OpenAlexClient, dois: list[str]) -> list[dict[str, Any]]:

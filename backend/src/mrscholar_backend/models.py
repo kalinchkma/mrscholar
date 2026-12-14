@@ -258,6 +258,12 @@ class Paper(SQLModel, table=True):
     topics: list[str] = jlist()
     institutions: list[str] = jlist()
     referenced_works: list[str] = jlist()
+    semantic_scholar_id: str | None = txt()
+    core_id: str | None = txt()
+    pdf_path: str | None = txt()  # relative to the data dir: papers/<sha256>.pdf
+    pdf_sha256: str | None = txt()
+    pdf_size: int | None = Field(default=None, sa_column=Column(Integer))
+    pdf_source: str | None = txt()  # "download" | "import"
 
 
 class PaperCollection(SQLModel, table=True):

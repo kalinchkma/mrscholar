@@ -1,0 +1,25 @@
+{
+  "totalHits": 9,
+  "results": [
+    {
+      "id": 12345,
+      "doi": "10.1000/seed1",
+      "title": "Graph neural networks for molecular property prediction",
+      "abstract": "CORE abstract.",
+      "yearPublished": 2020,
+      "authors": [{"name": "Ada Lovelace"}],
+      "downloadUrl": "https://core.example.org/download/12345.pdf",
+      "publisher": "A Publisher",
+      "documentType": "research"
+    },
+    {
+      "id": 777,
+      "doi": null,
+      "title": "A repository thesis on graph methods",
+      "yearPublished": 2018,
+      "authors": [{"name": "Eve Adams"}],
+      "downloadUrl": "http://insecure.example.org/thesis.pdf"
+    },
+    {"id": "abc", "title": "Bad id"}
+  ]
+}

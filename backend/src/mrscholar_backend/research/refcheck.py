@@ -7,7 +7,9 @@ from typing import Any
 
 from ..professors.openalex import OpenAlexClient, OpenAlexError
 from .bibtex import parse_bibtex
-from .ids import find_doi, normalize_doi
+from .clients import ArxivClient, SourceError
+from .external import arxiv_by_ids
+from .ids import find_arxiv_id, find_doi, normalize_arxiv_id, normalize_doi
 from .sources import crossref_items, normalize_crossref, search_works, works_by_doi
 
 MAX_REFS = 50
@@ -28,6 +30,15 @@ class Ref:
     title: str | None = None
     doi: str | None = None
     year: int | None = None
+    arxiv_id: str | None = None
+
+
+@dataclass
+class ArxivLookup:
+    """Result of one batched arXiv id lookup. ``ok`` is False when arXiv could not be reached."""
+
+    found: dict[str, dict[str, Any]]
+    ok: bool = True
 
 
 def _tokens(text: str) -> set[str]:
@@ -47,6 +58,23 @@ def _containment(candidate_title: str, raw: str) -> float:
     return len(tc & tr) / len(tc) if tc else 0.0
 
 
+def _bib_arxiv(fields: dict[str, str]) -> str | None:
+    """arXiv id of a BibTeX entry: ``eprint`` (archivePrefix arXiv or a bare id), ``arxiv`` or
+    an arXiv mention in ``journal`` / ``url`` / ``note``."""
+    prefix = fields.get("archiveprefix", fields.get("eprinttype", "")).strip().lower()
+    for key in ("eprint", "arxiv"):
+        raw = fields.get(key)
+        if raw and (key == "arxiv" or prefix in ("", "arxiv")):
+            found = normalize_arxiv_id(raw)
+            if found:
+                return found
+    for key in ("journal", "url", "note", "howpublished"):
+        found = find_arxiv_id(fields.get(key, ""))
+        if found:
+            return found
+    return None
+
+
 def parse_references(text: str) -> list[Ref]:
     entries, _ = parse_bibtex(text) if "@" in text else ([], [])
     if entries:
@@ -61,6 +89,7 @@ def parse_references(text: str) -> list[Ref]:
                     title=e.fields.get("title") or None,
                     doi=normalize_doi(e.fields.get("doi")),
                     year=int(year.group(1)) if year else None,
+                    arxiv_id=_bib_arxiv(f),
                 )
             )
         return refs
@@ -93,6 +122,7 @@ def parse_references(text: str) -> list[Ref]:
                 title=quoted.group(1).strip() if quoted else None,
                 doi=find_doi(raw),
                 year=int(years[0]) if years else None,
+                arxiv_id=find_arxiv_id(raw),
             )
         )
     return refs
@@ -138,14 +168,36 @@ def _openalex_cands(openalex: OpenAlexClient, ref: Ref) -> list[dict[str, Any]]:
     ]
 
 
+def _arxiv_cands(lookup: ArxivLookup, ref: Ref) -> list[dict[str, Any]]:
+    if not lookup.ok:
+        raise OpenAlexError("arXiv could not be reached")
+    work = lookup.found.get(ref.arxiv_id or "")
+    if work is None:
+        return []
+    return [
+        {
+            "doi": work["doi"],
+            "arxiv_id": work["arxiv_id"],
+            "title": work["title"],
+            "year": work["year"],
+            "source": "arxiv",
+        }
+    ]
+
+
 def verify_reference(
-    ref: Ref, crossref: OpenAlexClient, openalex: OpenAlexClient, index: int
+    ref: Ref,
+    crossref: OpenAlexClient,
+    openalex: OpenAlexClient,
+    index: int,
+    arxiv: ArxivLookup | None = None,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {
         "index": index,
         "raw": ref.raw,
         "title": ref.title,
         "doi": ref.doi,
+        "arxiv_id": ref.arxiv_id,
         "year": ref.year,
         "status": "not_found",
         "reasons": [],
@@ -155,17 +207,29 @@ def verify_reference(
     errors = 0
     best: dict[str, Any] | None = None
     best_sim = 0.0
-    for source, fetch, client in (
+    checks: list[tuple[str, Any, Any]] = []
+    if ref.arxiv_id and arxiv is not None:
+        checks.append(("arXiv", _arxiv_cands, arxiv))
+    checks += [
         ("Crossref", _crossref_cands, crossref),
         ("OpenAlex", _openalex_cands, openalex),
-    ):
+    ]
+    for source, fetch, client in checks:
         try:
             cands = fetch(client, ref)
         except (OpenAlexError, ValueError):
             errors += 1
             reasons.append(f"{source} could not be reached")
             continue
-        if ref.doi:
+        if source == "arXiv":
+            if not cands:
+                reasons.append("arXiv id not found")
+                continue
+            cand = cands[0]
+            sim = title_similarity(ref.title, cand["title"]) if ref.title else 1.0
+            if not ref.title:
+                sim = max(sim, _containment(cand["title"], ref.raw))
+        elif ref.doi:
             same = [c for c in cands if c["doi"] == ref.doi]
             if not same:
                 reasons.append(f"DOI not found in {source}")
@@ -184,7 +248,7 @@ def verify_reference(
         if sim >= VERIFIED_AT:
             break
     if best is None:
-        result["status"] = "unchecked" if errors == 2 else "not_found"
+        result["status"] = "unchecked" if errors == len(checks) else "not_found"
         if result["status"] == "not_found":
             reasons.append("no matching record in Crossref or OpenAlex")
         return result
@@ -194,10 +258,11 @@ def verify_reference(
     if best_sim >= VERIFIED_AT and year_ok:
         result["status"] = "verified"
         result["reasons"].append(f"matched on {best['source']} (title similarity {best_sim:.2f})")
-    elif best_sim >= CLOSE_AT or (ref.doi and best_sim < CLOSE_AT):
+    elif best_sim >= CLOSE_AT or ((ref.doi or ref.arxiv_id) and best_sim < CLOSE_AT):
         result["status"] = "mismatch"
-        if ref.doi and best_sim < CLOSE_AT:
-            result["reasons"].append("the DOI belongs to a paper with a different title")
+        if (ref.doi or ref.arxiv_id) and best_sim < CLOSE_AT:
+            what = "DOI" if best["source"] != "arxiv" or ref.doi else "arXiv id"
+            result["reasons"].append(f"the {what} belongs to a paper with a different title")
         elif best_sim < VERIFIED_AT:
             result["reasons"].append(f"closest record has a different title ({best_sim:.2f})")
     else:
@@ -208,9 +273,20 @@ def verify_reference(
 
 
 def check_references(
-    text: str, crossref: OpenAlexClient, openalex: OpenAlexClient
+    text: str,
+    crossref: OpenAlexClient,
+    openalex: OpenAlexClient,
+    arxiv: ArxivClient | None = None,
 ) -> list[dict[str, Any]]:
+    refs = parse_references(text)
+    lookup: ArxivLookup | None = None
+    ids = list(dict.fromkeys(r.arxiv_id for r in refs if r.arxiv_id))
+    if arxiv is not None and ids:
+        try:  # one batched call for all ids: arXiv allows one request per three seconds
+            found = {w["arxiv_id"]: w for w in arxiv_by_ids(arxiv, ids) if w["arxiv_id"]}
+            lookup = ArxivLookup(found)
+        except SourceError:
+            lookup = ArxivLookup({}, ok=False)
     return [
-        verify_reference(ref, crossref, openalex, i)
-        for i, ref in enumerate(parse_references(text), start=1)
+        verify_reference(ref, crossref, openalex, i, lookup) for i, ref in enumerate(refs, start=1)
     ]
