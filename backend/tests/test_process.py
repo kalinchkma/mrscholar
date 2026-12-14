@@ -3,9 +3,8 @@ import os
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
 
+import httpx
 import pytest
 
 TOKEN = "proc-token"
@@ -25,10 +24,8 @@ def start(data_dir, *extra, token=TOKEN):
 
 
 def get(port, token):
-    req = urllib.request.Request(f"http://127.0.0.1:{port}/health")
-    if token:
-        req.add_header("Authorization", f"Bearer {token}")
-    return urllib.request.urlopen(req, timeout=5)  # noqa: S310
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    return httpx.get(f"http://127.0.0.1:{port}/health", headers=headers, timeout=5, trust_env=False)
 
 
 def test_ready_line_health_and_stdin_eof_shutdown(tmp_path):
@@ -40,10 +37,8 @@ def test_ready_line_health_and_stdin_eof_shutdown(tmp_path):
         assert line.strip() == json.dumps(msg, separators=(",", ":")).encode()
         port = msg["port"]
         assert port > 0
-        assert json.load(get(port, TOKEN))["status"] == "ok"
-        with pytest.raises(urllib.error.HTTPError) as e:
-            get(port, None)
-        assert e.value.code == 401
+        assert get(port, TOKEN).json()["status"] == "ok"
+        assert get(port, None).status_code == 401
         assert (tmp_path / "d" / "mrscholar.sqlite").exists()
         assert (tmp_path / "d" / "logs" / "backend.log").exists()
         p.stdin.close()

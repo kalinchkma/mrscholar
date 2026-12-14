@@ -1,0 +1,29 @@
+{
+  "id": "thank_you_after_meeting",
+  "kind": "thank_you_after_meeting",
+  "name": "Thank you after a meeting",
+  "subject": "Thank you for meeting me, {your_name}",
+  "body": "Dear {professor_name},\n\nThank you for taking the time to meet with me on {meeting_date}. I enjoyed our talk, and I learned a lot, especially about {meeting_topic}.\n\nAs we discussed, my next step is: {next_step}. I will keep you updated, and I will send any document you asked for.\n\nIf I forgot anything or if you have other advice, please let me know. Thank you again for your time and kindness.\n\nBest regards,\n{your_name}",
+  "placeholders": [
+    {
+      "name": "your_name",
+      "description": "Your full name"
+    },
+    {
+      "name": "professor_name",
+      "description": "Professor's family name with title, for example 'Dr. Rahman'"
+    },
+    {
+      "name": "meeting_date",
+      "description": "Date of your meeting"
+    },
+    {
+      "name": "meeting_topic",
+      "description": "One thing you discussed or learned in the meeting"
+    },
+    {
+      "name": "next_step",
+      "description": "The next step you agreed or plan"
+    }
+  ]
+}

@@ -1,10 +1,11 @@
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
+from sqlalchemy.engine.interfaces import DBAPIConnection
+from sqlalchemy.pool import ConnectionPoolEntry
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 from .config import Settings
-
-SCHEMA_VERSION = "1"
+from .migrations import migrate
 
 
 class AppMeta(SQLModel, table=True):
@@ -19,7 +20,7 @@ def create_db_engine(settings: Settings) -> Engine:
     engine = create_engine(f"sqlite:///{settings.db_path}")
 
     @event.listens_for(engine, "connect")
-    def _pragmas(dbapi_conn, _record) -> None:  # noqa: ANN001
+    def _pragmas(dbapi_conn: DBAPIConnection, _record: ConnectionPoolEntry) -> None:
         cur = dbapi_conn.cursor()
         cur.execute("PRAGMA journal_mode=WAL")
         cur.execute("PRAGMA foreign_keys=ON")
@@ -29,11 +30,8 @@ def create_db_engine(settings: Settings) -> Engine:
 
 
 def init_db(engine: Engine) -> None:
-    SQLModel.metadata.create_all(engine)
-    with Session(engine) as session:
-        if session.get(AppMeta, "schema_version") is None:
-            session.add(AppMeta(key="schema_version", value=SCHEMA_VERSION))
-            session.commit()
+    """Create or upgrade the schema to the latest version (idempotent)."""
+    migrate(engine)
 
 
 def check_db(engine: Engine) -> bool:

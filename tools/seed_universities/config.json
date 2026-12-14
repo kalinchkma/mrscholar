@@ -1,0 +1,15 @@
+{
+  "ror_record": "6347574",
+  "leiden_record": "23598555",
+  "accepted_licenses": ["cc-zero", "cc0-1.0", "cc-by-4.0"],
+  "countries": ["US", "CA", "GB", "IE", "AU", "NZ", "DE", "NL", "FR", "SE", "DK", "FI", "NO", "CH", "AT", "BE", "IT", "ES", "PT", "HU", "CZ", "PL", "EE", "KR", "JP", "SG", "HK", "TW", "CN", "MY"],
+  "core_pubs_only": 1,
+  "fractional_counting": 1,
+  "min_pubs_overall": 300,
+  "min_pubs_field": 150,
+  "top_n": 450,
+  "mid_n": 800,
+  "field_top_fraction": 0.30,
+  "field_mid_fraction": 0.40,
+  "score_weights": {"p_top_10": 0.8, "pp_top_10": 0.2}
+}

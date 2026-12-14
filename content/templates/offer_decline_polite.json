@@ -1,0 +1,29 @@
+{
+  "id": "offer_decline_polite",
+  "kind": "offer_decline_polite",
+  "name": "Decline an offer politely",
+  "subject": "Regarding your offer: {your_name}, {program_name}",
+  "body": "Dear {offer_sender},\n\nThank you very much for your offer of {offer_date} for {program_name}, and for the time of everyone who reviewed my application.\n\nAfter careful thought, I have decided not to accept the offer. {decline_reason}\n\nI hope this helps you offer the place to another candidate. I wish the program and your team all the best.\n\nKind regards,\n{your_name}",
+  "placeholders": [
+    {
+      "name": "your_name",
+      "description": "Your full name"
+    },
+    {
+      "name": "program_name",
+      "description": "Name of the program you plan to apply to"
+    },
+    {
+      "name": "offer_sender",
+      "description": "Name of the person who sent the offer"
+    },
+    {
+      "name": "offer_date",
+      "description": "Date of the offer letter"
+    },
+    {
+      "name": "decline_reason",
+      "description": "Short reason, optional and polite"
+    }
+  ]
+}

@@ -1,0 +1,424 @@
+{
+ "results": [
+  {
+   "id": "https://openalex.org/W7225099109",
+   "doi": "https://doi.org/10.5281/zenodo.20799055",
+   "title": "Multi-modal spatial analysis identifies a shared TLS niche in melanoma with pan-cancer prognostic significance",
+   "publication_year": 2027,
+   "cited_by_count": 0,
+   "authorships": [
+    {
+     "author": {
+      "id": "https://openalex.org/A5035416263",
+      "display_name": "Gunnar Rätsch"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5024430580",
+      "display_name": "Evelyn Lattmann"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5059011363",
+      "display_name": "Patrick Turko"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "Zenodo (CERN European Organization for Nuclear Research)"
+    }
+   },
+   "open_access": {
+    "oa_url": "https://doi.org/10.5281/zenodo.20799055"
+   }
+  },
+  {
+   "id": "https://openalex.org/W7250338997",
+   "doi": "https://doi.org/10.64898/2026.12.09.772780",
+   "title": "Perturbation-specific gene prioritization improves effect detection and representation learning for heterogeneous CRISPR screens",
+   "publication_year": 2026,
+   "cited_by_count": 0,
+   "authorships": [
+    {
+     "author": {
+      "id": "https://openalex.org/A5035416263",
+      "display_name": "Gunnar Rätsch"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5119026468",
+      "display_name": "Florian Hugi"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5086287200",
+      "display_name": "Julius von Kügelgen"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "bioRxiv (Cold Spring Harbor Laboratory)"
+    }
+   },
+   "open_access": {
+    "oa_url": "https://doi.org/10.64898/2026.12.09.772780"
+   }
+  },
+  {
+   "id": "https://openalex.org/W7249797313",
+   "doi": "https://doi.org/10.5281/zenodo.25022426",
+   "title": "Data for: Perturbation-specific gene prioritization improves effect detection and representation learning for heterogeneous CRISPR screens",
+   "publication_year": 2026,
+   "cited_by_count": 0,
+   "authorships": [
+    {
+     "author": {
+      "id": "https://openalex.org/A5035416263",
+      "display_name": "Gunnar Rätsch"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5119026468",
+      "display_name": "Florian Hugi"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5086287200",
+      "display_name": "Julius von Kügelgen"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "Zenodo (CERN European Organization for Nuclear Research)"
+    }
+   },
+   "open_access": {
+    "oa_url": "https://doi.org/10.5281/zenodo.25022426"
+   }
+  },
+  {
+   "id": "https://openalex.org/W7237124809",
+   "doi": "https://doi.org/10.64898/2026.11.17.26368273",
+   "title": "Virtual spatial transcriptomics links kidney histopathology to disease-associated molecular programs",
+   "publication_year": 2026,
+   "cited_by_count": 0,
+   "authorships": [
+    {
+     "author": {
+      "id": "https://openalex.org/A5035416263",
+      "display_name": "Gunnar Rätsch"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5099022286",
+      "display_name": "Kalin Nonchev"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5163062451",
+      "display_name": "Yunsu Jang"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "medRxiv"
+    }
+   },
+   "open_access": {
+    "oa_url": "https://www.medrxiv.org/content/medrxiv/early/2026/11/19/2026.11.17.26368273.full.pdf"
+   }
+  },
+  {
+   "id": "https://openalex.org/W7223455625",
+   "doi": "https://doi.org/10.64898/2026.10.23.760875",
+   "title": "Probabilistic uncertainty in virtual spatial transcriptomics from histology is largely redundant with the predicted mean",
+   "publication_year": 2026,
+   "cited_by_count": 0,
+   "authorships": [
+    {
+     "author": {
+      "id": "https://openalex.org/A5035416263",
+      "display_name": "Gunnar Rätsch"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5159439924",
+      "display_name": "Thomas Batique"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5099022286",
+      "display_name": "Kalin Nonchev"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "bioRxiv (Cold Spring Harbor Laboratory)"
+    }
+   },
+   "open_access": {
+    "oa_url": "https://www.biorxiv.org/content/biorxiv/early/2026/10/24/2026.10.23.760875.full.pdf"
+   }
+  },
+  {
+   "id": "https://openalex.org/W7223651923",
+   "doi": "https://doi.org/10.48550/arxiv.2610.32758",
+   "title": "ARENA: Active Region attENtion Aggregation for interpretable solar flare prediction",
+   "publication_year": 2026,
+   "cited_by_count": 0,
+   "authorships": [
+    {
+     "author": {
+      "id": "https://openalex.org/A5044005697",
+      "display_name": "Bernhard Schölkopf"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5021098132",
+      "display_name": "Luis Bauer"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5114633388",
+      "display_name": "Annalena Kofler"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "arXiv"
+    }
+   },
+   "open_access": {
+    "oa_url": "https://arxiv.org/pdf/2610.32758"
+   }
+  },
+  {
+   "id": "https://openalex.org/W7223114030",
+   "doi": "https://doi.org/10.48550/arxiv.2610.28543",
+   "title": "Binary Discrete Diffusion: Candidate-Set Diffusion for Logic and Planning Tasks",
+   "publication_year": 2026,
+   "cited_by_count": 0,
+   "authorships": [
+    {
+     "author": {
+      "id": "https://openalex.org/A5044005697",
+      "display_name": "Bernhard Schölkopf"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5106609388",
+      "display_name": "Rodrigo Casado Noguerales"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5042016228",
+      "display_name": "Dimitri von Rütte"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "arXiv"
+    }
+   },
+   "open_access": {
+    "oa_url": "https://arxiv.org/pdf/2610.28543"
+   }
+  },
+  {
+   "id": "https://openalex.org/W7223019963",
+   "doi": "https://doi.org/10.48550/arxiv.2610.24264",
+   "title": "AM-Bench: A Unified Taxonomy and Evaluation Suite for Agentic Misalignment",
+   "publication_year": 2026,
+   "cited_by_count": 1,
+   "authorships": [
+    {
+     "author": {
+      "id": "https://openalex.org/A5044005697",
+      "display_name": "Bernhard Schölkopf"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5159154977",
+      "display_name": "Eric Zhang"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5159103564",
+      "display_name": "Terry Jingchen Zhang"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "arXiv"
+    }
+   },
+   "open_access": {
+    "oa_url": "https://arxiv.org/pdf/2610.24264"
+   }
+  },
+  {
+   "id": "https://openalex.org/W7125477613",
+   "doi": "https://doi.org/10.1073/pnas.2602630123",
+   "title": "Latent causal diffusions for single-cell perturbation modeling",
+   "publication_year": 2026,
+   "cited_by_count": 10,
+   "authorships": [
+    {
+     "author": {
+      "id": "https://openalex.org/A5044005697",
+      "display_name": "Bernhard Schölkopf"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5020676432",
+      "display_name": "Lars Lorch"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5043426218",
+      "display_name": "Jiaqi Zhang"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "Proceedings of the National Academy of Sciences"
+    }
+   },
+   "open_access": {
+    "oa_url": "https://www.pnas.org/doi/pdf/10.1073/pnas.2602630123"
+   }
+  },
+  {
+   "id": "https://openalex.org/W7220904180",
+   "doi": "https://doi.org/10.48550/arxiv.2610.09457",
+   "title": "DSReg: Provably Recovering Individual World Latents without Reconstruction",
+   "publication_year": 2026,
+   "cited_by_count": 2,
+   "authorships": [
+    {
+     "author": {
+      "id": "https://openalex.org/A5044005697",
+      "display_name": "Bernhard Schölkopf"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5157894592",
+      "display_name": "Yujia Zheng"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5059395392",
+      "display_name": "David Alexander Klindt"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "arXiv"
+    }
+   },
+   "open_access": {
+    "oa_url": "https://arxiv.org/pdf/2610.09457"
+   }
+  },
+  {
+   "id": "https://openalex.org/W7220992660",
+   "doi": "https://doi.org/10.48550/arxiv.2610.08718",
+   "title": "When Forgetting is not Catastrophic: On the Mechanics of Spurious Forgetting",
+   "publication_year": 2026,
+   "cited_by_count": 2,
+   "authorships": [
+    {
+     "author": {
+      "id": "https://openalex.org/A5044005697",
+      "display_name": "Bernhard Schölkopf"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5091920997",
+      "display_name": "Vedant Palit"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5120409390",
+      "display_name": "Florent Draye"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "arXiv"
+    }
+   },
+   "open_access": {
+    "oa_url": "https://arxiv.org/pdf/2610.08718"
+   }
+  },
+  {
+   "id": "https://openalex.org/W7220380997",
+   "doi": "https://doi.org/10.64898/2026.09.30.755585",
+   "title": "Slide-level batch structure limits histology-guided supervision of transcriptomic foundation models",
+   "publication_year": 2026,
+   "cited_by_count": 0,
+   "authorships": [
+    {
+     "author": {
+      "id": "https://openalex.org/A5035416263",
+      "display_name": "Gunnar Rätsch"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5119867694",
+      "display_name": "Ulysse McConnell"
+     }
+    },
+    {
+     "author": {
+      "id": "https://openalex.org/A5099022286",
+      "display_name": "Kalin Nonchev"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "bioRxiv (Cold Spring Harbor Laboratory)"
+    }
+   },
+   "open_access": {
+    "oa_url": "https://www.biorxiv.org/content/biorxiv/early/2026/10/05/2026.09.30.755585.full.pdf"
+   }
+  }
+ ]
+}

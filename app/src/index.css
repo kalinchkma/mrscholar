@@ -1,1 +1,58 @@
 @import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens. Components use only these names (bg-bg, text-fg, border-line, ...). */
+:root {
+  --c-bg: #f6f7f9;
+  --c-surface: #ffffff;
+  --c-surface-2: #eef0f4;
+  --c-line: #cfd4dc;
+  --c-fg: #14171f;
+  --c-muted: #4b5463;
+  --c-accent: #1d4ed8;
+  --c-accent-fg: #ffffff;
+  --c-danger: #b91c1c;
+  --c-success: #166534;
+  --c-warn: #92400e;
+  color-scheme: light;
+}
+.dark {
+  --c-bg: #0f1218;
+  --c-surface: #171b24;
+  --c-surface-2: #212735;
+  --c-line: #3a4254;
+  --c-fg: #eef1f6;
+  --c-muted: #aab3c5;
+  --c-accent: #7ca4ff;
+  --c-accent-fg: #0b1020;
+  --c-danger: #ff8a8a;
+  --c-success: #7ddc9a;
+  --c-warn: #f5c26b;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--c-bg);
+  --color-surface: var(--c-surface);
+  --color-surface-2: var(--c-surface-2);
+  --color-line: var(--c-line);
+  --color-fg: var(--c-fg);
+  --color-muted: var(--c-muted);
+  --color-accent: var(--c-accent);
+  --color-accent-fg: var(--c-accent-fg);
+  --color-danger: var(--c-danger);
+  --color-success: var(--c-success);
+  --color-warn: var(--c-warn);
+}
+
+body {
+  background: var(--c-bg);
+  color: var(--c-fg);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
+}

@@ -1,0 +1,41 @@
+{
+  "id": "follow_up",
+  "kind": "follow_up",
+  "name": "Follow-up after no reply",
+  "subject": "Following up: {your_research_interest} ({your_name})",
+  "body": "Dear {professor_name},\n\nI wrote to you on {original_date} about {position_title}. I know you receive many emails, so I am sending only a short reminder in case my message was missed.\n\nI am still very interested in your work on \"{professor_recent_paper_title}\". {why_it_connects}\n\nIf you have a moment, could you tell me whether you are taking students or assistants for {intake}? Even a short answer helps me to plan. If it is not the right time, I understand, and I thank you for reading.\n\nI have attached my CV again.\n\nKind regards,\n{your_name}",
+  "placeholders": [
+    {
+      "name": "your_research_interest",
+      "description": "Your research interest in a few words"
+    },
+    {
+      "name": "your_name",
+      "description": "Your full name"
+    },
+    {
+      "name": "professor_name",
+      "description": "Professor's family name with title, for example 'Dr. Rahman'"
+    },
+    {
+      "name": "original_date",
+      "description": "Date of your first email"
+    },
+    {
+      "name": "position_title",
+      "description": "Title of the position or program"
+    },
+    {
+      "name": "professor_recent_paper_title",
+      "description": "Exact title of one recent paper by the professor"
+    },
+    {
+      "name": "why_it_connects",
+      "description": "One or two sentences on how this paper connects to your own work or interest"
+    },
+    {
+      "name": "intake",
+      "description": "Intake you want, for example 'Fall 2027'"
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "id": "professor_first_contact_phd",
+  "kind": "professor_first_contact_phd",
+  "name": "First contact: PhD position",
+  "subject": "PhD inquiry: {your_research_interest} ({your_name})",
+  "body": "Dear {professor_name},\n\nMy name is {your_name}. I have a {your_degree} from {your_university}, and I am writing to ask if you plan to take a PhD student for {intake}.\n\nI read your recent paper, \"{professor_recent_paper_title}\". {why_it_connects}\n\nMy background: {your_experience} I would like to continue this kind of work in a PhD, and your group at {professor_university} looks like a good place for it.\n\nI know that funding is limited, so I plan to apply to {program_name} and to external scholarships. I am happy to follow the process of the department. If you are not taking students, I would be grateful if you could tell me, or point me to a colleague whose work is close.\n\nI have read your group website and the department's PhD page, and I understand that the formal application must go through the official portal. I am writing first only to check if our interests fit well.\n\nMy CV is attached. I can also send my thesis or other work if it helps. {cv_link}\n\nThank you for your time.\n\nKind regards,\n{your_name}",
+  "placeholders": [
+    {
+      "name": "your_research_interest",
+      "description": "Your research interest in a few words"
+    },
+    {
+      "name": "your_name",
+      "description": "Your full name"
+    },
+    {
+      "name": "professor_name",
+      "description": "Professor's family name with title, for example 'Dr. Rahman'"
+    },
+    {
+      "name": "your_degree",
+      "description": "Your degree and field, for example 'BSc in Physics'"
+    },
+    {
+      "name": "your_university",
+      "description": "Your current or last university"
+    },
+    {
+      "name": "intake",
+      "description": "Intake you want, for example 'Fall 2027'"
+    },
+    {
+      "name": "professor_recent_paper_title",
+      "description": "Exact title of one recent paper by the professor"
+    },
+    {
+      "name": "why_it_connects",
+      "description": "One or two sentences on how this paper connects to your own work or interest"
+    },
+    {
+      "name": "your_experience",
+      "description": "Your most relevant research or project experience, in one or two sentences"
+    },
+    {
+      "name": "professor_university",
+      "description": "Professor's university"
+    },
+    {
+      "name": "program_name",
+      "description": "Name of the program you plan to apply to"
+    },
+    {
+      "name": "cv_link",
+      "description": "Optional link to your online profile or portfolio"
+    }
+  ]
+}

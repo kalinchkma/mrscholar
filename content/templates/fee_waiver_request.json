@@ -1,0 +1,37 @@
+{
+  "id": "fee_waiver_request",
+  "kind": "fee_waiver_request",
+  "name": "Request an application fee waiver",
+  "subject": "Application fee waiver request: {your_name}, {program_name}",
+  "body": "Dear {admissions_office},\n\nMy name is {your_name}, and I am applying to {program_name} for {intake}.\n\nI read on your website that the application fee is {fee_amount}. I would like to ask if a fee waiver is possible for my application. {waiver_reason}\n\nIf a waiver is possible, please tell me what documents or steps you need. I will send them at once. If no waiver is available, I would be grateful if you could tell me the right way to pay from my country.\n\nThe deadline is {deadline}, so I would be thankful for an answer before that date.\n\nThank you for your help.\n\nKind regards,\n{your_name}",
+  "placeholders": [
+    {
+      "name": "your_name",
+      "description": "Your full name"
+    },
+    {
+      "name": "program_name",
+      "description": "Name of the program you plan to apply to"
+    },
+    {
+      "name": "admissions_office",
+      "description": "Name of the admissions office or contact person"
+    },
+    {
+      "name": "intake",
+      "description": "Intake you want, for example 'Fall 2027'"
+    },
+    {
+      "name": "fee_amount",
+      "description": "Fee amount shown on the official page"
+    },
+    {
+      "name": "waiver_reason",
+      "description": "Your short, honest reason for the waiver request"
+    },
+    {
+      "name": "deadline",
+      "description": "The application deadline"
+    }
+  ]
+}

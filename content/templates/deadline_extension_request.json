@@ -1,0 +1,33 @@
+{
+  "id": "deadline_extension_request",
+  "kind": "deadline_extension_request",
+  "name": "Request a deadline extension",
+  "subject": "Deadline extension request: {your_name}, {program_name}",
+  "body": "Dear {admissions_office},\n\nMy name is {your_name}, and I am applying to {program_name}. The deadline is {current_deadline}.\n\nI would like to ask if I can send my application, or one missing item, by {requested_date}. The reason is: {extension_reason}\n\nI will complete everything else before the deadline. I understand if an extension is not possible, and I will follow your rules.\n\nThank you for considering my request.\n\nKind regards,\n{your_name}",
+  "placeholders": [
+    {
+      "name": "your_name",
+      "description": "Your full name"
+    },
+    {
+      "name": "program_name",
+      "description": "Name of the program you plan to apply to"
+    },
+    {
+      "name": "admissions_office",
+      "description": "Name of the admissions office or contact person"
+    },
+    {
+      "name": "current_deadline",
+      "description": "Current deadline"
+    },
+    {
+      "name": "requested_date",
+      "description": "New date you ask for"
+    },
+    {
+      "name": "extension_reason",
+      "description": "Short reason for the extension"
+    }
+  ]
+}

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from mrscholar_backend.app import create_app
 from mrscholar_backend.config import ALLOWED_ORIGINS, Settings
+from mrscholar_backend.migrations import latest_version
 
 TOKEN = "s3cret-token"
 
@@ -36,7 +37,7 @@ def test_sqlite_created_wal_with_schema_version(client, tmp_path):
     try:
         assert con.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
         row = con.execute("SELECT value FROM app_meta WHERE key='schema_version'").fetchone()
-        assert row == ("1",)
+        assert row == (str(latest_version()),)
     finally:
         con.close()
 

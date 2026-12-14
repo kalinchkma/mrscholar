@@ -1,0 +1,29 @@
+{
+  "id": "reference_request_to_referee",
+  "kind": "reference_request_to_referee",
+  "name": "Ask a referee for a recommendation letter",
+  "subject": "Request for a recommendation letter: {your_name}",
+  "body": "Dear {referee_name},\n\nI hope you are well. I am applying to {application_list}, and I would like to ask if you would be able to write a strong recommendation letter for me. You know my work from {relationship}.\n\nI understand if you are too busy, and I will be happy with any answer.\n\nIf you agree, I will send you a short brief with my CV, my statement, the deadlines, and how to submit the letter. The first deadline is {referee_deadline}. I will also send a reminder one week before.\n\nThank you very much for your support.\n\nKind regards,\n{your_name}",
+  "placeholders": [
+    {
+      "name": "your_name",
+      "description": "Your full name"
+    },
+    {
+      "name": "referee_name",
+      "description": "Referee's name with title"
+    },
+    {
+      "name": "application_list",
+      "description": "List of programs, deadlines and how each letter is submitted"
+    },
+    {
+      "name": "relationship",
+      "description": "How the referee knows you (course, project, thesis)"
+    },
+    {
+      "name": "referee_deadline",
+      "description": "Date by which the letter is needed"
+    }
+  ]
+}

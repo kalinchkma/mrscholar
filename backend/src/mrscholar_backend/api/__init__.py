@@ -1,0 +1,30 @@
+from fastapi import APIRouter
+
+from . import collect, guides, opportunities, people, professors_discover, reference, stats, user
+
+
+def build_api_router() -> APIRouter:
+    api = APIRouter()
+    for r in (
+        reference.universities,
+        reference.sources,
+        reference.webinars,
+        opportunities.router,
+        professors_discover.router,
+        people.professors,
+        people.papers,
+        people.collections,
+        user.outreach,
+        user.templates,
+        user.profile,
+        user.interest_profiles,
+        user.applications,
+        user.saved_searches,
+        user.settings,
+        user.run_log,
+        stats.router,
+        collect.router,
+        guides.router,
+    ):
+        api.include_router(r)
+    return api

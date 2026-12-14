@@ -1,5 +1,5 @@
 # PLAN: MrScholar, a scholarship and research opportunity hunter
-Updated: 2026-12-14 13:00 | Status: IN PROGRESS (planning, waiting for user answers)
+Updated: 2026-12-14 13:10 | Status: IN PROGRESS (planning, waiting for user answers)
 
 ## Goal contract
 GOAL: A cross-platform desktop app (Tauri + Rust shell, Python backend, SQLite) that collects scholarship,
@@ -90,4 +90,21 @@ GitHub Actions: daily public data pack (opportunities + professors) + release bu
 2. Notifications: Telegram, email, or none for now?
 
 ## RESUME HERE
-Batch 0/0b verified (all commands pass; gen/ now gitignored). Waiting for user OK to make first commit (44 files, no secrets/binaries) and answer on PLAN.md in git. Next: rebuild sidecar (CORS dev-origin fix), then task 1 DB schema (database agent).
+2026-12-14 13:10: T1 DONE (271 pytest pass, ruff clean, 40 API paths, schema in app/src/lib/api-schema.json). Content DONE (validate.py OK; spot-check 4 URLs: cscuk.fcdo.gov.uk, fulbrightprogram.org, studyinaustralia.gov.au, equator-network.org). Seed still running.
+Batch 2 launched: T2 collection engine (backend collect/ + deps from stack.md), T3 UI shell (app/src, no new deps). After seed reports: loaders+professor directory (backend), then verifier, then commit (user said "build all", commit at batch ends).
+T2 collect DONE (352 pytest, ruff ok, 18 official sources live-ok; missing: Chevening, DAAD, Australia Awards, Euraxess 403, si.se/ox robots 403). Follow-ups: DNS-rebinding (no IP pinning), default sources not linked to university_id.
+T4 professor backend DONE (382 pytest; live ETH ML: 8 profs/35 papers, rerun 0 new). Open: OpenAlex key setting name (validator blocks "api_key"); no position guess.
+T6 content loader DONE (390 pytest; hook load_university_seed(engine) in content.py is empty -> fill when seed reports; 3 tests had data changed for built-in baseline: verifier to confirm no loosening).
+Seed DONE: data/seed/universities.json 1,249 (top 450 / mid 799), ROR+Leiden 2026 both cc-zero confirmed; 9 tests. CN 363 (29%) > US 222: ask user about per-country cap (config.json top_n/mid_n).
+USER DECISION 13:47: keep all universities as ranked (no country cap); users filter by interest.
+T5 Professors UI DONE (vitest 42). T6b seed loader DONE (393 pytest; 41ms load; conftest autouse empty seed dir for tests).
+Verifier PASS (all suites). Security BLOCK: HIGH robots.txt ReDoS; MEDIUM DNS rebinding; LOW NAT64, trust_env, ror_id filter. Plus 10 suppression comments violate user rule.
+13:53 fixes DONE (414 pytest, ruff clean, live collector 18/18 ok with pinning). Security re-review PASS (notes: only addresses[0] tried; dependency audit still not run). NOW: asking user to approve commit of batches 1-2. studyinaustralia URL unverified (network).
+OLD: fixes running (collector agent: robots/guard/fetcher pinning; professor agent: suppressions, openalex trust_env, ror_id). Then re-run security-reviewer on the fix + verifier quick rerun, recheck studyinaustralia URL, run a dependency audit if available, then ask user to commit. Next: Professors UI tab + seed loader; then verifier + security-reviewer on all batches; then ask user to commit.
+T3 UI DONE (build/lint/vitest 32 pass; curl-checked vs seeded backend). I added server.fs.allow ../content in vite.config.ts. T3 follow-ups: opener plugin for external links (new dep -> ask user, with tray batch); tracker title lookup >200; plan offsets in lib/plan.ts are heuristic.
+T1 notes: collector must truncate long fields (title<=500); free_to_apply needs fee=0 explicitly; created_at not DB default.
+Earlier: Committed 9f3261a (skeleton). Batch 1 running in parallel:
+- T1 backend: full schema + migrations + core CRUD/search API + api-schema.json + seed_dev (backend/**)
+- T-content worker: guides A-K, document/research guides, email templates in content/** + validator
+- T-seed worker: ROR + Leiden pipeline -> data/seed/universities.json (tools/seed_universities/**, data/seed/**)
+Next batch after T1: collection engine (backend collect/), UI shell + onboarding + opportunities + tracker (frontend app/src), content+seed loaders/API (backend), professor directory (OpenAlex). Then: paper assistant, exports, tray/notifications/keychain, CI release builds + daily data pack, AI Advisor.

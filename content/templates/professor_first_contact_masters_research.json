@@ -1,0 +1,57 @@
+{
+  "id": "professor_first_contact_masters_research",
+  "kind": "professor_first_contact_masters_research",
+  "name": "First contact: Masters by research",
+  "subject": "Masters research inquiry: {your_research_interest} ({your_name})",
+  "body": "Dear {professor_name},\n\nI am {your_name}, a student with a {your_degree} from {your_university}. I plan to apply to {program_name} for {intake}, and I am writing to ask if you take Masters students for research projects.\n\nI read your paper \"{professor_recent_paper_title}\". {why_it_connects}\n\nIn my studies, {your_experience} I would like to learn more about your methods and work on a project in this area for my Masters research.\n\nCould you tell me if you have space in your group, and if there is any funding or project I could join? If this is not possible, I would be thankful for any advice on who else to contact. The application deadline is {deadline}.\n\nI have read the program page and I understand that I must apply through the official process. I am writing first to check that my interests fit your group, and to learn what a good Masters project with you would look like.\n\nMy CV is attached. I can send more details about my past work if you wish. {cv_link}\n\nThank you for reading my message.\n\nBest regards,\n{your_name}",
+  "placeholders": [
+    {
+      "name": "your_research_interest",
+      "description": "Your research interest in a few words"
+    },
+    {
+      "name": "your_name",
+      "description": "Your full name"
+    },
+    {
+      "name": "professor_name",
+      "description": "Professor's family name with title, for example 'Dr. Rahman'"
+    },
+    {
+      "name": "your_degree",
+      "description": "Your degree and field, for example 'BSc in Physics'"
+    },
+    {
+      "name": "your_university",
+      "description": "Your current or last university"
+    },
+    {
+      "name": "program_name",
+      "description": "Name of the program you plan to apply to"
+    },
+    {
+      "name": "intake",
+      "description": "Intake you want, for example 'Fall 2027'"
+    },
+    {
+      "name": "professor_recent_paper_title",
+      "description": "Exact title of one recent paper by the professor"
+    },
+    {
+      "name": "why_it_connects",
+      "description": "One or two sentences on how this paper connects to your own work or interest"
+    },
+    {
+      "name": "your_experience",
+      "description": "Your most relevant research or project experience, in one or two sentences"
+    },
+    {
+      "name": "deadline",
+      "description": "The application deadline"
+    },
+    {
+      "name": "cv_link",
+      "description": "Optional link to your online profile or portfolio"
+    }
+  ]
+}

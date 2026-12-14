@@ -11,6 +11,8 @@ export default defineConfig({
     strictPort: true,
     host: "127.0.0.1",
     watch: { ignored: ["**/src-tauri/**"] },
+    // The guide markdown lives in ../content (outside app/); allow dev-server reads of it.
+    fs: { allow: [".", "../content"] },
   },
   test: {
     environment: "jsdom",

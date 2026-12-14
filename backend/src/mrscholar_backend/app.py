@@ -5,21 +5,28 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from . import __version__
+from .api import build_api_router
+from .collect.scheduler import start_scheduler, stop_scheduler
 from .config import ALLOWED_ORIGINS, Settings
+from .content import load_builtin_content
 from .db import check_db, create_db_engine, init_db
 
 
 def create_app(settings: Settings) -> FastAPI:
     engine = create_db_engine(settings)
     init_db(engine)
+    load_builtin_content(engine)
     expected = settings.token.encode("utf-8")
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        scheduler = start_scheduler(engine)
         yield
+        stop_scheduler(scheduler)
         engine.dispose()
 
     app = FastAPI(
@@ -58,6 +65,21 @@ def create_app(settings: Settings) -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
+
+    @app.exception_handler(IntegrityError)
+    async def integrity_error(_request: Request, exc: IntegrityError) -> JSONResponse:
+        # Map constraint failures to client errors without leaking SQL or schema details.
+        msg = str(exc.orig).upper() if exc.orig is not None else ""
+        if "FOREIGN KEY" in msg:
+            return JSONResponse(
+                {"detail": "referenced record does not exist or is still in use"},
+                status_code=422,
+            )
+        if "UNIQUE" in msg:
+            return JSONResponse({"detail": "a record with the same unique value exists"}, 409)
+        return JSONResponse({"detail": "constraint violation"}, status_code=409)
+
+    app.include_router(build_api_router())
 
     @app.get("/health")
     def health() -> dict[str, str]:

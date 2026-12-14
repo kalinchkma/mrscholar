@@ -1,0 +1,361 @@
+"""Opportunities: CRUD, filtered search and the closing-soon / new views."""
+
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import and_, exists, func, or_, text
+from sqlmodel import Session, col, select
+
+from .. import schemas as s
+from ..models import (
+    ChangeLog,
+    Opportunity,
+    OpportunityDeadline,
+    OpportunitySource,
+    University,
+)
+from .deps import (
+    PageDep,
+    Pagination,
+    SessionDep,
+    fts_clause,
+    get_or_404,
+    make_page,
+    merged,
+    paginate,
+)
+
+router = APIRouter(prefix="/opportunities", tags=["opportunities"])
+
+TRACKED = (
+    "title",
+    "type",
+    "country",
+    "funding_type",
+    "amount_text",
+    "amount_value",
+    "app_fee_amount",
+    "fee_waiver",
+    "intake",
+    "official_url",
+    "status",
+    "verification",
+)
+OpportunityPatch = s.partial(s.OpportunityWrite, "OpportunityPatch")
+
+
+def _today() -> date:
+    return datetime.now(UTC).date()
+
+
+@dataclass
+class OppFilters:
+    country: str | None = None
+    type: str | None = None
+    field: str | None = None
+    funding_type: str | None = None
+    deadline_from: date | None = None
+    deadline_to: date | None = None
+    free_to_apply: bool | None = None
+    tier: str | None = None
+    status: str | None = None
+    verification: str | None = None
+    university_id: int | None = None
+    q: str | None = None
+    sort: str = "newest"
+    first_seen_from: datetime | None = None
+
+
+def opp_filters(
+    country: Annotated[str | None, Query(max_length=100)] = None,
+    type: s.OpportunityType | None = None,
+    field: Annotated[str | None, Query(max_length=200)] = None,
+    funding_type: s.FundingType | None = None,
+    deadline_from: date | None = None,
+    deadline_to: date | None = None,
+    free_to_apply: bool | None = None,
+    tier: s.Tier | None = None,
+    status: s.OpportunityStatus | None = None,
+    verification: s.Verification | None = None,
+    university_id: int | None = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    sort: Annotated[str, Query(pattern="^(deadline|newest)$")] = "newest",
+) -> OppFilters:
+    return OppFilters(
+        country=country,
+        type=type.value if type else None,
+        field=field,
+        funding_type=funding_type.value if funding_type else None,
+        deadline_from=deadline_from,
+        deadline_to=deadline_to,
+        free_to_apply=free_to_apply,
+        tier=tier.value if tier else None,
+        status=status.value if status else None,
+        verification=verification.value if verification else None,
+        university_id=university_id,
+        q=q,
+        sort=sort,
+    )
+
+
+FiltersDep = Annotated[OppFilters, Depends(opp_filters)]
+
+
+def build_query(f: OppFilters) -> Any:
+    stmt = select(Opportunity)
+    if f.country:
+        stmt = stmt.where(Opportunity.country == f.country)
+    if f.type:
+        stmt = stmt.where(Opportunity.type == f.type)
+    if f.funding_type:
+        stmt = stmt.where(Opportunity.funding_type == f.funding_type)
+    if f.status:
+        stmt = stmt.where(Opportunity.status == f.status)
+    if f.verification:
+        stmt = stmt.where(Opportunity.verification == f.verification)
+    if f.university_id is not None:
+        stmt = stmt.where(Opportunity.university_id == f.university_id)
+    if f.first_seen_from:
+        stmt = stmt.where(Opportunity.first_seen >= f.first_seen_from)
+    if f.field:
+        stmt = stmt.where(
+            text(
+                "EXISTS (SELECT 1 FROM json_each(opportunities.fields) "
+                "WHERE json_each.value = :field_filter)"
+            ).bindparams(field_filter=f.field)
+        )
+    if f.deadline_from or f.deadline_to:
+        conds = [OpportunityDeadline.opportunity_id == Opportunity.id]
+        if f.deadline_from:
+            conds.append(OpportunityDeadline.date >= f.deadline_from)
+        if f.deadline_to:
+            conds.append(OpportunityDeadline.date <= f.deadline_to)
+        stmt = stmt.where(exists().where(and_(*conds)))
+    # "Free to apply" means the fee is known to be zero, or a fee waiver is available.
+    if f.free_to_apply is True:
+        stmt = stmt.where(
+            or_(Opportunity.app_fee_amount == 0, col(Opportunity.fee_waiver).is_(True))
+        )
+    elif f.free_to_apply is False:
+        stmt = stmt.where(Opportunity.app_fee_amount > 0, col(Opportunity.fee_waiver).is_(False))
+    if f.tier:
+        stmt = stmt.where(
+            col(Opportunity.university_id).in_(
+                select(University.id).where(University.tier_overall == f.tier)
+            )
+        )
+    if f.q:
+        stmt = stmt.where(fts_clause("opportunities", f.q))
+    if f.sort == "deadline":
+        nxt = (
+            select(func.min(OpportunityDeadline.date))
+            .where(
+                OpportunityDeadline.opportunity_id == Opportunity.id,
+                OpportunityDeadline.date >= _today(),
+            )
+            .correlate(Opportunity)
+            .scalar_subquery()
+        )
+        stmt = stmt.order_by(nxt.is_(None), nxt, col(Opportunity.id))
+    else:
+        stmt = stmt.order_by(col(Opportunity.first_seen).desc(), col(Opportunity.id).desc())
+    return stmt
+
+
+def build_reads(session: Session, opps: list[Opportunity]) -> list[dict[str, Any]]:
+    ids = [o.id for o in opps]
+    deadlines: dict[int, list[dict[str, Any]]] = {i: [] for i in ids}
+    sources: dict[int, list[int]] = {i: [] for i in ids}
+    if ids:
+        for d in session.exec(
+            select(OpportunityDeadline)
+            .where(col(OpportunityDeadline.opportunity_id).in_(ids))
+            .order_by(col(OpportunityDeadline.date), col(OpportunityDeadline.id))
+        ):
+            deadlines[d.opportunity_id].append(
+                {
+                    "id": d.id,
+                    "date": d.date,
+                    "round": d.round,
+                    "is_rolling": d.is_rolling,
+                    "note": d.note,
+                }
+            )
+        for link in session.exec(
+            select(OpportunitySource).where(col(OpportunitySource.opportunity_id).in_(ids))
+        ):
+            sources[link.opportunity_id].append(link.source_id)
+    uni_ids = {o.university_id for o in opps if o.university_id is not None}
+    unis = {
+        u.id: u
+        for u in (
+            session.exec(select(University).where(col(University.id).in_(uni_ids))).all()
+            if uni_ids
+            else []
+        )
+    }
+    out = []
+    for o in opps:
+        data = {k: getattr(o, k) for k in s.OpportunityIn.model_fields}
+        uni = unis.get(o.university_id) if o.university_id is not None else None
+        data.update(
+            id=o.id,
+            first_seen=o.first_seen,
+            deadlines=deadlines[o.id],
+            source_ids=sorted(sources[o.id]),
+            university_name=uni.name if uni else None,
+            university_tier=uni.tier_overall if uni else None,
+        )
+        out.append(data)
+    return out
+
+
+def _list(session: Session, f: OppFilters, page: Pagination) -> dict[str, Any]:
+    rows, total = paginate(session, build_query(f), page)
+    return make_page(build_reads(session, rows), total, page)
+
+
+# Fixed paths first so they are not captured by /{item_id}.
+@router.get("/closing-soon", response_model=s.Page[s.OpportunityRead])
+def closing_soon(
+    session: SessionDep,
+    page: PageDep,
+    f: FiltersDep,
+    days: Annotated[int, Query(ge=1, le=365)] = 14,
+):
+    f.status = "active"
+    f.deadline_from = _today()
+    f.deadline_to = _today() + timedelta(days=days)
+    f.sort = "deadline"
+    return _list(session, f, page)
+
+
+@router.get("/new", response_model=s.Page[s.OpportunityRead])
+def new_opportunities(
+    session: SessionDep,
+    page: PageDep,
+    f: FiltersDep,
+    days: Annotated[int, Query(ge=1, le=365)] = 7,
+):
+    f.status = "active"
+    f.first_seen_from = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=days)
+    f.sort = "newest"
+    return _list(session, f, page)
+
+
+@router.get("", response_model=s.Page[s.OpportunityRead])
+def list_opportunities(session: SessionDep, page: PageDep, f: FiltersDep):
+    return _list(session, f, page)
+
+
+@router.post("", response_model=s.OpportunityRead, status_code=201)
+def create_opportunity(body: s.OpportunityWrite, session: SessionDep):
+    opp = Opportunity(**body.model_dump(exclude={"deadlines", "source_ids"}))
+    session.add(opp)
+    session.flush()
+    _set_deadlines(session, opp.id, body.deadlines)
+    _set_sources(session, opp.id, body.source_ids)
+    session.commit()
+    session.refresh(opp)
+    return build_reads(session, [opp])[0]
+
+
+@router.get("/{item_id}", response_model=s.OpportunityRead)
+def get_opportunity(item_id: int, session: SessionDep):
+    opp = get_or_404(session, Opportunity, item_id, "opportunity")
+    return build_reads(session, [opp])[0]
+
+
+@router.patch("/{item_id}", response_model=s.OpportunityRead)
+def update_opportunity(item_id: int, body: OpportunityPatch, session: SessionDep):
+    opp = get_or_404(session, Opportunity, item_id, "opportunity")
+    patch = body.model_dump(exclude_unset=True)
+    new_deadlines = patch.pop("deadlines", None)
+    new_sources = patch.pop("source_ids", None)
+    values = merged(opp, s.OpportunityIn, patch)
+    for k, v in values.items():
+        old = getattr(opp, k)
+        if k in TRACKED and old != v:
+            session.add(
+                ChangeLog(
+                    opportunity_id=opp.id,
+                    field=k,
+                    old_value=None if old is None else str(old)[:2000],
+                    new_value=None if v is None else str(v)[:2000],
+                )
+            )
+        setattr(opp, k, v)
+    if new_deadlines is not None:
+        old_dates = _deadline_summary(session, opp.id)
+        deadlines = [s.DeadlineIn.model_validate(d) for d in new_deadlines]
+        _set_deadlines(session, opp.id, deadlines, replace=True)
+        new_dates = ",".join(sorted(str(d.date) for d in deadlines if d.date))
+        if new_dates != old_dates:
+            session.add(
+                ChangeLog(
+                    opportunity_id=opp.id,
+                    field="deadlines",
+                    old_value=old_dates or None,
+                    new_value=new_dates or None,
+                )
+            )
+    if new_sources is not None:
+        _set_sources(session, opp.id, new_sources, replace=True)
+    session.add(opp)
+    session.commit()
+    session.refresh(opp)
+    return build_reads(session, [opp])[0]
+
+
+@router.delete("/{item_id}", status_code=204)
+def delete_opportunity(item_id: int, session: SessionDep) -> None:
+    opp = get_or_404(session, Opportunity, item_id, "opportunity")
+    session.delete(opp)
+    session.commit()
+
+
+@router.get("/{item_id}/changes", response_model=s.Page[s.ChangeRead])
+def opportunity_changes(item_id: int, session: SessionDep, page: PageDep):
+    get_or_404(session, Opportunity, item_id, "opportunity")
+    stmt = (
+        select(ChangeLog)
+        .where(ChangeLog.opportunity_id == item_id)
+        .order_by(col(ChangeLog.at).desc(), col(ChangeLog.id).desc())
+    )
+    rows, total = paginate(session, stmt, page)
+    return make_page(rows, total, page)
+
+
+def _deadline_summary(session: Session, opp_id: int) -> str:
+    rows = session.exec(
+        select(OpportunityDeadline.date).where(OpportunityDeadline.opportunity_id == opp_id)
+    ).all()
+    return ",".join(sorted(str(d) for d in rows if d))
+
+
+def _set_deadlines(
+    session: Session, opp_id: int, deadlines: list[s.DeadlineIn], *, replace: bool = False
+) -> None:
+    if replace:
+        for d in session.exec(
+            select(OpportunityDeadline).where(OpportunityDeadline.opportunity_id == opp_id)
+        ).all():
+            session.delete(d)
+        session.flush()
+    for d in deadlines:
+        session.add(OpportunityDeadline(opportunity_id=opp_id, **d.model_dump()))
+
+
+def _set_sources(
+    session: Session, opp_id: int, source_ids: list[int], *, replace: bool = False
+) -> None:
+    if replace:
+        for link in session.exec(
+            select(OpportunitySource).where(OpportunitySource.opportunity_id == opp_id)
+        ).all():
+            session.delete(link)
+        session.flush()
+    for sid in sorted(set(source_ids)):
+        session.add(OpportunitySource(opportunity_id=opp_id, source_id=sid))

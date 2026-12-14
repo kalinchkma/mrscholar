@@ -1,0 +1,33 @@
+{
+  "id": "referee_brief",
+  "kind": "referee_brief",
+  "name": "Brief for your referee",
+  "subject": "Brief for your recommendation letter: {your_name}",
+  "body": "Dear {referee_name},\n\nThank you for agreeing to write a letter for me. Here is a short brief to help you.\n\nApplications and deadlines:\n{application_list}\n\nLetter needed by: {referee_deadline}\n\nHow you know me: {relationship}\n\nPoints that you may want to mention, only if they are true in your view:\n{key_points}\n\nI am attaching my CV and my statement. The portals will send you an email with a link. Please check your spam folder. If anything is unclear, I will be happy to explain.\n\nThank you again for your time and help.\n\nKind regards,\n{your_name}",
+  "placeholders": [
+    {
+      "name": "your_name",
+      "description": "Your full name"
+    },
+    {
+      "name": "referee_name",
+      "description": "Referee's name with title"
+    },
+    {
+      "name": "application_list",
+      "description": "List of programs, deadlines and how each letter is submitted"
+    },
+    {
+      "name": "referee_deadline",
+      "description": "Date by which the letter is needed"
+    },
+    {
+      "name": "relationship",
+      "description": "How the referee knows you (course, project, thesis)"
+    },
+    {
+      "name": "key_points",
+      "description": "A few points about your work you hope the referee can mention"
+    }
+  ]
+}

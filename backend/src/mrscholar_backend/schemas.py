@@ -1,0 +1,588 @@
+"""Pydantic request/response schemas (separate from the table models)."""
+
+import datetime as dt
+import json
+import re
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Annotated, Any
+from urllib.parse import urlsplit
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    StringConstraints,
+    create_model,
+)
+from pydantic.fields import FieldInfo
+
+# ---------------------------------------------------------------- primitive types
+
+
+def _no_nul(v: str | None) -> str | None:
+    # None passes through: PATCH schemas wrap every field in Optional.
+    if v is not None and "\x00" in v:
+        raise ValueError("NUL characters are not allowed")
+    return v
+
+
+def _http_url(v: str | None) -> str | None:
+    if v is None:
+        return v
+    if any(ord(c) < 32 or c.isspace() for c in v):
+        raise ValueError("URL must not contain whitespace or control characters")
+    parts = urlsplit(v)
+    if parts.scheme.lower() not in ("http", "https") or not parts.netloc:
+        raise ValueError("URL must be http or https")
+    return v
+
+
+def _json_size(v: Any) -> Any:
+    if v is None:
+        return v
+    if len(json.dumps(v, default=str)) > 20_000:
+        raise ValueError("JSON value too large (max 20000 characters)")
+    if "\\u0000" in json.dumps(v):
+        raise ValueError("NUL characters are not allowed")
+    return v
+
+
+def to_utc_naive(v: datetime | None) -> datetime | None:
+    if v is not None and v.tzinfo is not None:
+        v = v.astimezone(UTC).replace(tzinfo=None)
+    return v
+
+
+def _str(max_length: int, min_length: int = 1) -> Any:
+    return Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=min_length, max_length=max_length),
+        AfterValidator(_no_nul),
+    ]
+
+
+Title = _str(500)
+Name = _str(300)
+Short = _str(200)
+Tiny = _str(64)
+Text = _str(20_000)
+OptText = Annotated[str, StringConstraints(max_length=20_000), AfterValidator(_no_nul)]
+Url = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=2048),
+    AfterValidator(_http_url),
+]
+_EMAIL_CHAR = r"[^@\s\x00-\x1f<>(),;:\\\"]+"
+Email = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        max_length=254,
+        pattern=f"^{_EMAIL_CHAR}@{_EMAIL_CHAR}\\.{_EMAIL_CHAR}$",
+    ),
+]
+Json = Annotated[Any, AfterValidator(_json_size)]
+JsonObj = Annotated[dict[str, Any], AfterValidator(_json_size)]
+JsonList = Annotated[list[Any], Field(max_length=500), AfterValidator(_json_size)]
+StrList = Annotated[list[Short], Field(max_length=100)]
+UtcDt = Annotated[
+    datetime,
+    AfterValidator(to_utc_naive),
+    PlainSerializer(
+        lambda d: d.isoformat() + "Z" if d.tzinfo is None else d.isoformat(), when_used="json"
+    ),
+]
+CountryStr = _str(100)
+Currency = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z]{3}$", to_upper=True)
+]
+Money = Annotated[float, Field(ge=0, le=1e12)]
+
+# ---------------------------------------------------------------- enums
+
+
+class OpportunityType(StrEnum):
+    masters = "masters"
+    phd = "phd"
+    ra = "ra"
+    postdoc = "postdoc"
+    internship = "internship"
+    exchange = "exchange"
+    short_course = "short_course"
+    undergrad = "undergrad"
+    scholarship = "scholarship"
+
+
+class FundingType(StrEnum):
+    full = "full"
+    partial = "partial"
+    tuition_only = "tuition_only"
+    stipend = "stipend"
+    self_funded = "self_funded"
+    unknown = "unknown"
+
+
+class OpportunityStatus(StrEnum):
+    active = "active"
+    expired = "expired"
+    archived = "archived"
+
+
+class Verification(StrEnum):
+    auto = "auto"
+    verified = "verified"
+    changed = "changed"
+    stale = "stale"
+
+
+class SourceKind(StrEnum):
+    rss = "rss"
+    api = "api"
+    html = "html"
+    manual = "manual"
+
+
+class Tier(StrEnum):
+    top = "top"
+    mid = "mid"
+    other = "other"
+
+
+class AcceptingStatus(StrEnum):
+    accepting = "accepting"
+    likely = "likely"
+    unknown = "unknown"
+    not_accepting = "not_accepting"
+
+
+class SignalKind(StrEnum):
+    accepting_students = "accepting_students"
+    funded_position = "funded_position"
+    recent_grant = "recent_grant"
+    lab_news = "lab_news"
+    not_accepting = "not_accepting"
+    other = "other"
+
+
+class OutreachStatus(StrEnum):
+    draft = "draft"
+    sent = "sent"
+    replied_positive = "replied_positive"
+    replied_negative = "replied_negative"
+    no_reply = "no_reply"
+
+
+class TemplateKind(StrEnum):
+    professor_email = "professor_email"
+    follow_up = "follow_up"
+    fee_waiver = "fee_waiver"
+    reference_request = "reference_request"
+    other = "other"
+
+
+class FundingNeed(StrEnum):
+    full_only = "full_only"
+    partial_ok = "partial_ok"
+    self_funded_ok = "self_funded_ok"
+
+
+class ApplicationStage(StrEnum):
+    interested = "interested"
+    preparing = "preparing"
+    submitted = "submitted"
+    interview = "interview"
+    accepted = "accepted"
+    rejected = "rejected"
+
+
+# ---------------------------------------------------------------- helpers
+
+
+class Schema(BaseModel):
+    model_config = ConfigDict(
+        use_enum_values=True, extra="forbid", from_attributes=True, validate_default=True
+    )
+
+
+class ReadSchema(BaseModel):
+    model_config = ConfigDict(use_enum_values=True, from_attributes=True)
+
+
+class PatchSchema(Schema):
+    model_config = ConfigDict(validate_default=False)
+
+
+def partial(model: type[BaseModel], name: str) -> type[BaseModel]:
+    """Update schema: every field of ``model`` becomes optional (for PATCH)."""
+    fields: dict[str, Any] = {}
+    for fname, info in model.model_fields.items():
+        new = FieldInfo.merge_field_infos(info, default=None)
+        new.default_factory = None
+        fields[fname] = (info.annotation | None, new)
+    return create_model(name, __base__=PatchSchema, **fields)
+
+
+class Page[T](BaseModel):
+    items: list[T]
+    total: int
+    limit: int
+    offset: int
+
+
+class CountItem(BaseModel):
+    key: str
+    count: int
+
+
+# ---------------------------------------------------------------- universities / sources
+
+
+class UniversityIn(Schema):
+    ror_id: Tiny | None = None
+    name: Title
+    aliases: StrList = []
+    country: CountryStr | None = None
+    city: Short | None = None
+    website: Url | None = None
+    tier_overall: Tier | None = None
+    tiers: Annotated[dict[Short, Tier], Field(max_length=100)] = {}
+    enabled: bool = True
+
+
+class UniversityRead(UniversityIn, ReadSchema):
+    id: int
+    created_at: UtcDt
+
+
+class SourceIn(Schema):
+    name: Name | None = None
+    url: Url
+    kind: SourceKind
+    country: CountryStr | None = None
+    university_id: int | None = None
+    parser_key: Tiny | None = None
+    check_interval_minutes: Annotated[int, Field(ge=5, le=525_600)] = 1440
+    enabled: bool = True
+
+
+class SourceRead(SourceIn, ReadSchema):
+    id: int
+    last_checked: UtcDt | None
+    last_success: UtcDt | None
+    fail_count: int
+    content_hash: str | None
+    is_default: bool
+    created_at: UtcDt
+
+
+# ---------------------------------------------------------------- opportunities
+
+
+class DeadlineIn(Schema):
+    date: dt.date | None = None
+    round: Short | None = None
+    is_rolling: bool = False
+    note: Text | None = None
+
+
+class DeadlineRead(DeadlineIn, ReadSchema):
+    id: int
+
+
+class OpportunityIn(Schema):
+    title: Title
+    type: OpportunityType
+    university_id: int | None = None
+    country: CountryStr | None = None
+    description: OptText | None = None
+    fields: StrList = []
+    degree_levels: StrList = []
+    funding_type: FundingType = FundingType.unknown
+    amount_text: Short | None = None
+    amount_value: Money | None = None
+    amount_currency: Currency | None = None
+    intake: Short | None = None
+    eligibility: JsonObj = {}
+    english_tests: JsonObj = {}
+    documents: JsonList = []
+    app_fee_amount: Money | None = None
+    app_fee_currency: Currency | None = None
+    fee_waiver: bool = False
+    fee_waiver_text: OptText | None = None
+    official_url: Url | None = None
+    status: OpportunityStatus = OpportunityStatus.active
+    verification: Verification = Verification.auto
+    last_checked: UtcDt | None = None
+    extracted_evidence: JsonObj = {}
+
+
+class OpportunityWrite(OpportunityIn):
+    """POST body: the opportunity plus its deadlines and linked sources."""
+
+    deadlines: Annotated[list[DeadlineIn], Field(max_length=50)] = []
+    source_ids: Annotated[list[int], Field(max_length=100)] = []
+
+
+class OpportunityRead(OpportunityIn, ReadSchema):
+    id: int
+    first_seen: UtcDt
+    deadlines: list[DeadlineRead] = []
+    source_ids: list[int] = []
+    university_name: str | None = None
+    university_tier: str | None = None
+
+
+class ChangeRead(ReadSchema):
+    id: int
+    opportunity_id: int
+    field: str
+    old_value: str | None
+    new_value: str | None
+    at: UtcDt
+
+
+class WebinarIn(Schema):
+    opportunity_id: int | None = None
+    university_id: int | None = None
+    title: Title
+    starts_at: UtcDt
+    tz: Short | None = None
+    join_url: Url | None = None
+    registration_url: Url | None = None
+    code: Short | None = None
+    recording_url: Url | None = None
+
+
+class WebinarRead(WebinarIn, ReadSchema):
+    id: int
+
+
+# ---------------------------------------------------------------- professors / papers
+
+
+class ProfessorIn(Schema):
+    name: Name
+    position: Short | None = None
+    department: Short | None = None
+    university_id: int | None = None
+    lab_name: Short | None = None
+    lab_url: Url | None = None
+    email: Email | None = None
+    openalex_id: Tiny | None = None
+    orcid: Tiny | None = None
+    scholar_id: Tiny | None = None
+    topics: StrList = []
+    h_index: Annotated[int, Field(ge=0, le=10_000)] | None = None
+    citations: Annotated[int, Field(ge=0, le=100_000_000)] | None = None
+    accepting_status: AcceptingStatus = AcceptingStatus.unknown
+    last_refreshed: UtcDt | None = None
+
+
+class ProfessorRead(ProfessorIn, ReadSchema):
+    id: int
+
+
+class SignalIn(Schema):
+    kind: SignalKind
+    text: Text
+    source_url: Url | None = None
+    observed_at: UtcDt | None = None
+
+
+class SignalRead(ReadSchema):
+    id: int
+    professor_id: int
+    kind: str
+    text: str
+    source_url: str | None
+    observed_at: UtcDt
+
+
+class PaperIn(Schema):
+    doi: Short | None = None
+    openalex_id: Tiny | None = None
+    arxiv_id: Tiny | None = None
+    title: Title
+    abstract: OptText | None = None
+    year: Annotated[int, Field(ge=1500, le=2200)] | None = None
+    venue: Short | None = None
+    authors: JsonList = []
+    citations: Annotated[int, Field(ge=0, le=100_000_000)] | None = None
+    oa_url: Url | None = None
+
+
+class PaperRead(PaperIn, ReadSchema):
+    id: int
+
+
+class CollectionIn(Schema):
+    name: Name
+    description: OptText | None = None
+
+
+class CollectionRead(CollectionIn, ReadSchema):
+    id: int
+    created_at: UtcDt
+
+
+class CollectionPaperIn(Schema):
+    notes: OptText | None = None
+    tags: StrList = []
+
+
+class CollectionPaperRead(CollectionPaperIn, ReadSchema):
+    paper_id: int
+    collection_id: int
+    added_at: UtcDt
+    paper: PaperRead | None = None
+
+
+# ---------------------------------------------------------------- outreach
+
+
+class TemplateIn(Schema):
+    kind: TemplateKind
+    name: Name
+    subject: Title | None = None
+    body: Text
+
+
+class TemplateRead(TemplateIn, ReadSchema):
+    id: int
+    built_in: bool
+
+
+class OutreachIn(Schema):
+    professor_id: int
+    template_id: int | None = None
+    subject: Title
+    body: Text
+    status: OutreachStatus = OutreachStatus.draft
+    sent_at: UtcDt | None = None
+    follow_up_at: UtcDt | None = None
+    notes: OptText | None = None
+
+
+class OutreachRead(OutreachIn, ReadSchema):
+    id: int
+
+
+# ---------------------------------------------------------------- user data
+
+
+class ProfileIn(Schema):
+    degree: Short | None = None
+    cgpa: Annotated[float, Field(ge=0, le=1000)] | None = None
+    cgpa_scale: Annotated[float, Field(gt=0, le=1000)] | None = None
+    tests: JsonObj = {}
+    nationality: Short | None = None
+    experience_years: Annotated[float, Field(ge=0, le=80)] | None = None
+    experience_notes: OptText | None = None
+    start_year: Annotated[int, Field(ge=1900, le=2200)] | None = None
+
+
+class ProfileRead(ProfileIn, ReadSchema):
+    updated_at: UtcDt
+
+
+class InterestProfileIn(Schema):
+    name: Name
+    opportunity_types: Annotated[list[OpportunityType], Field(max_length=20)] = []
+    fields: StrList = []
+    topics: StrList = []
+    funding_need: FundingNeed = FundingNeed.partial_ok
+    free_only: bool = False
+    countries: StrList = []
+    tiers: Annotated[list[Tier], Field(max_length=5)] = []
+    active: bool = True
+
+
+class InterestProfileRead(InterestProfileIn, ReadSchema):
+    id: int
+
+
+_DATE_RE = r"^\d{4}-\d{2}-\d{2}$"
+
+
+class StepIn(Schema):
+    title: Title
+    due: Annotated[str, StringConstraints(pattern=_DATE_RE)] | None = None
+    done: bool = False
+
+
+class ChecklistItem(Schema):
+    name: Title
+    done: bool = False
+    note: Short | None = None
+
+
+class ApplicationIn(Schema):
+    opportunity_id: int
+    stage: ApplicationStage = ApplicationStage.interested
+    notes: OptText | None = None
+    steps: Annotated[list[StepIn], Field(max_length=200)] = []
+    documents: Annotated[list[ChecklistItem], Field(max_length=200)] = []
+
+
+class ApplicationRead(ApplicationIn, ReadSchema):
+    id: int
+    created_at: UtcDt
+    updated_at: UtcDt
+
+
+class SavedSearchIn(Schema):
+    name: Name
+    query: JsonObj = {}
+    notify: bool = False
+
+
+class SavedSearchRead(SavedSearchIn, ReadSchema):
+    id: int
+    created_at: UtcDt
+
+
+_SECRET_WORDS = re.compile(
+    r"secret|token|password|passwd|api[_.-]?key|credential|private|bearer", re.IGNORECASE
+)
+
+
+def validate_setting_key(v: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", v):
+        raise ValueError("key must match [A-Za-z0-9_.-]{1,100}")
+    if _SECRET_WORDS.search(v):
+        raise ValueError("secrets must not be stored in settings (use the OS keychain)")
+    return v
+
+
+SettingKey = Annotated[str, AfterValidator(validate_setting_key)]
+
+
+class SettingIn(Schema):
+    value: Annotated[str, StringConstraints(max_length=20_000), AfterValidator(_no_nul)]
+
+
+class SettingRead(SettingIn, ReadSchema):
+    key: str
+
+
+class RunLogRead(ReadSchema):
+    id: int
+    started: UtcDt
+    finished: UtcDt | None
+    sources_checked: int
+    new_count: int
+    changed_count: int
+    failed_count: int
+    details: dict[str, Any]
+
+
+class SummaryStats(BaseModel):
+    total_active: int
+    by_country: list[CountItem]
+    by_funding_type: list[CountItem]
+    by_deadline_month: list[CountItem]
+    free_vs_paid: list[CountItem]
+    by_tier: list[CountItem]

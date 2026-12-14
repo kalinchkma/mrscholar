@@ -1,0 +1,57 @@
+{
+  "id": "professor_internship_inquiry",
+  "kind": "professor_internship_inquiry",
+  "name": "Research internship inquiry",
+  "subject": "Research internship inquiry: {your_research_interest} ({your_name})",
+  "body": "Dear {professor_name},\n\nI am {your_name}, a student at {your_university} working towards a {your_degree}. I am writing to ask if your group could host me as a research intern. I am interested in {position_title}.\n\nI read your paper \"{professor_recent_paper_title}\". {why_it_connects}\n\nMy relevant experience: {your_experience} I am available {availability}, and I plan to apply for funding for the stay, so I would also like to ask what the process at {professor_university} is.\n\nAn internship in your group would help me learn the methods of this area and decide on my next study step. If you are not hosting interns, I would be grateful for any advice about other groups or programs.\n\nI understand that interns are not always possible, and that the host institution may have its own rules and deadlines. I am happy to follow them, and I will check the official pages before I ask you for anything else.\n\nMy CV is attached. I can send more information on request. {cv_link}\n\nThank you for your time.\n\nBest regards,\n{your_name}",
+  "placeholders": [
+    {
+      "name": "your_research_interest",
+      "description": "Your research interest in a few words"
+    },
+    {
+      "name": "your_name",
+      "description": "Your full name"
+    },
+    {
+      "name": "professor_name",
+      "description": "Professor's family name with title, for example 'Dr. Rahman'"
+    },
+    {
+      "name": "your_university",
+      "description": "Your current or last university"
+    },
+    {
+      "name": "your_degree",
+      "description": "Your degree and field, for example 'BSc in Physics'"
+    },
+    {
+      "name": "position_title",
+      "description": "Title of the position or program"
+    },
+    {
+      "name": "professor_recent_paper_title",
+      "description": "Exact title of one recent paper by the professor"
+    },
+    {
+      "name": "why_it_connects",
+      "description": "One or two sentences on how this paper connects to your own work or interest"
+    },
+    {
+      "name": "your_experience",
+      "description": "Your most relevant research or project experience, in one or two sentences"
+    },
+    {
+      "name": "availability",
+      "description": "When you can start and for how long"
+    },
+    {
+      "name": "professor_university",
+      "description": "Professor's university"
+    },
+    {
+      "name": "cv_link",
+      "description": "Optional link to your online profile or portfolio"
+    }
+  ]
+}

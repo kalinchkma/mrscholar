@@ -1,0 +1,94 @@
+{
+ "results": [
+  {
+   "id": "https://openalex.org/A5044005697",
+   "display_name": "Bernhard Schölkopf",
+   "orcid": "https://orcid.org/0000-0002-8177-0925",
+   "works_count": 1611,
+   "cited_by_count": 211527,
+   "summary_stats": {
+    "2yr_mean_citedness": 18.451612903225808,
+    "h_index": 177,
+    "i10_index": 810
+   },
+   "topics": [
+    {
+     "id": "https://openalex.org/T12072",
+     "display_name": "Machine Learning and Algorithms"
+    },
+    {
+     "id": "https://openalex.org/T11303",
+     "display_name": "Bayesian Modeling and Causal Inference"
+    },
+    {
+     "id": "https://openalex.org/T10320",
+     "display_name": "Neural Networks and Applications"
+    },
+    {
+     "id": "https://openalex.org/T12814",
+     "display_name": "Gaussian Processes and Bayesian Inference"
+    }
+   ]
+  },
+  {
+   "id": "https://openalex.org/A5035416263",
+   "display_name": "Gunnar Rätsch",
+   "orcid": "https://orcid.org/0000-0001-5486-8532",
+   "works_count": 527,
+   "cited_by_count": 61306,
+   "summary_stats": {
+    "2yr_mean_citedness": 5.694915254237288,
+    "h_index": 96,
+    "i10_index": 246
+   },
+   "topics": [
+    {
+     "id": "https://openalex.org/T10015",
+     "display_name": "Genomics and Phylogenetic Studies"
+    },
+    {
+     "id": "https://openalex.org/T12072",
+     "display_name": "Machine Learning and Algorithms"
+    },
+    {
+     "id": "https://openalex.org/T11287",
+     "display_name": "Cancer Genomics and Diagnostics"
+    },
+    {
+     "id": "https://openalex.org/T10604",
+     "display_name": "RNA Research and Splicing"
+    }
+   ]
+  },
+  {
+   "id": "https://openalex.org/A5054437548",
+   "display_name": "Manohar Paluri",
+   "orcid": null,
+   "works_count": 35,
+   "cited_by_count": 56418,
+   "summary_stats": {
+    "2yr_mean_citedness": 12815.0,
+    "h_index": 27,
+    "i10_index": 28
+   },
+   "topics": [
+    {
+     "id": "https://openalex.org/T10036",
+     "display_name": "Advanced Neural Network Applications"
+    },
+    {
+     "id": "https://openalex.org/T10812",
+     "display_name": "Human Pose and Action Recognition"
+    },
+    {
+     "id": "https://openalex.org/T11307",
+     "display_name": "Domain Adaptation and Few-Shot Learning"
+    },
+    {
+     "id": "https://openalex.org/T11714",
+     "display_name": "Multimodal Machine Learning Applications"
+    }
+   ]
+  }
+ ]
+}

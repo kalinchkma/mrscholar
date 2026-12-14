@@ -1,0 +1,247 @@
+[
+  {
+    "id": "stage-a-plan",
+    "path": "guides/stage-a-plan.md",
+    "kind": "guide",
+    "title": "Stage A: Plan your application",
+    "stage": "A"
+  },
+  {
+    "id": "stage-b-eligibility",
+    "path": "guides/stage-b-eligibility.md",
+    "kind": "guide",
+    "title": "Stage B: Check eligibility",
+    "stage": "B"
+  },
+  {
+    "id": "stage-c-tests",
+    "path": "guides/stage-c-tests.md",
+    "kind": "guide",
+    "title": "Stage C: Language and aptitude tests",
+    "stage": "C"
+  },
+  {
+    "id": "stage-d-professor-contact",
+    "path": "guides/stage-d-professor-contact.md",
+    "kind": "guide",
+    "title": "Stage D: Contact professors",
+    "stage": "D"
+  },
+  {
+    "id": "stage-e-documents",
+    "path": "guides/stage-e-documents.md",
+    "kind": "guide",
+    "title": "Stage E: Prepare your documents",
+    "stage": "E"
+  },
+  {
+    "id": "stage-f-fees",
+    "path": "guides/stage-f-fees.md",
+    "kind": "guide",
+    "title": "Stage F: Application fees and fee waivers",
+    "stage": "F"
+  },
+  {
+    "id": "stage-g-submission",
+    "path": "guides/stage-g-submission.md",
+    "kind": "guide",
+    "title": "Stage G: Submit through the portal",
+    "stage": "G"
+  },
+  {
+    "id": "stage-h-scholarship-forms",
+    "path": "guides/stage-h-scholarship-forms.md",
+    "kind": "guide",
+    "title": "Stage H: Scholarship forms",
+    "stage": "H"
+  },
+  {
+    "id": "stage-i-interview",
+    "path": "guides/stage-i-interview.md",
+    "kind": "guide",
+    "title": "Stage I: Interview",
+    "stage": "I"
+  },
+  {
+    "id": "stage-j-decision",
+    "path": "guides/stage-j-decision.md",
+    "kind": "guide",
+    "title": "Stage J: Offers and decisions",
+    "stage": "J"
+  },
+  {
+    "id": "stage-k-after-offer",
+    "path": "guides/stage-k-after-offer.md",
+    "kind": "guide",
+    "title": "Stage K: After the offer",
+    "stage": "K"
+  },
+  {
+    "id": "academic-cv",
+    "path": "documents/academic-cv.md",
+    "kind": "document",
+    "title": "Academic CV",
+    "stage": "E"
+  },
+  {
+    "id": "personal-statement-vs-sop",
+    "path": "documents/personal-statement-vs-sop.md",
+    "kind": "document",
+    "title": "Personal statement vs SOP",
+    "stage": "E"
+  },
+  {
+    "id": "recommendation-letters",
+    "path": "documents/recommendation-letters.md",
+    "kind": "document",
+    "title": "Recommendation letters (referees)",
+    "stage": "E"
+  },
+  {
+    "id": "research-proposal",
+    "path": "documents/research-proposal.md",
+    "kind": "document",
+    "title": "Research proposal",
+    "stage": "E"
+  },
+  {
+    "id": "sop",
+    "path": "documents/sop.md",
+    "kind": "document",
+    "title": "Statement of Purpose (SOP)",
+    "stage": "E"
+  },
+  {
+    "id": "transcripts-attestation",
+    "path": "documents/transcripts-attestation.md",
+    "kind": "document",
+    "title": "Transcripts and attestation",
+    "stage": "E"
+  },
+  {
+    "id": "writing-sample",
+    "path": "documents/writing-sample.md",
+    "kind": "document",
+    "title": "Writing sample",
+    "stage": "E"
+  },
+  {
+    "id": "avoid-plagiarism",
+    "path": "research/avoid-plagiarism.md",
+    "kind": "research",
+    "title": "Avoiding plagiarism",
+    "stage": "W"
+  },
+  {
+    "id": "find-supervisors",
+    "path": "research/find-supervisors.md",
+    "kind": "research",
+    "title": "How to find supervisors",
+    "stage": "D"
+  },
+  {
+    "id": "other-ways-in",
+    "path": "research/other-ways-in.md",
+    "kind": "research",
+    "title": "Other ways in: internships, RA posts and more",
+    "stage": "D"
+  },
+  {
+    "id": "paper-structure",
+    "path": "research/paper-structure.md",
+    "kind": "research",
+    "title": "Paper structure guide",
+    "stage": "W"
+  },
+  {
+    "id": "read-before-emailing",
+    "path": "research/read-before-emailing.md",
+    "kind": "research",
+    "title": "Reading a professor's work before you email",
+    "stage": "D"
+  },
+  {
+    "id": "deadline_extension_request",
+    "path": "templates/deadline_extension_request.json",
+    "kind": "template",
+    "title": "Request a deadline extension",
+    "stage": null
+  },
+  {
+    "id": "fee_waiver_request",
+    "path": "templates/fee_waiver_request.json",
+    "kind": "template",
+    "title": "Request an application fee waiver",
+    "stage": null
+  },
+  {
+    "id": "follow_up",
+    "path": "templates/follow_up.json",
+    "kind": "template",
+    "title": "Follow-up after no reply",
+    "stage": null
+  },
+  {
+    "id": "offer_acceptance",
+    "path": "templates/offer_acceptance.json",
+    "kind": "template",
+    "title": "Accept an offer",
+    "stage": null
+  },
+  {
+    "id": "offer_decline_polite",
+    "path": "templates/offer_decline_polite.json",
+    "kind": "template",
+    "title": "Decline an offer politely",
+    "stage": null
+  },
+  {
+    "id": "professor_first_contact_masters_research",
+    "path": "templates/professor_first_contact_masters_research.json",
+    "kind": "template",
+    "title": "First contact: Masters by research",
+    "stage": null
+  },
+  {
+    "id": "professor_first_contact_phd",
+    "path": "templates/professor_first_contact_phd.json",
+    "kind": "template",
+    "title": "First contact: PhD position",
+    "stage": null
+  },
+  {
+    "id": "professor_internship_inquiry",
+    "path": "templates/professor_internship_inquiry.json",
+    "kind": "template",
+    "title": "Research internship inquiry",
+    "stage": null
+  },
+  {
+    "id": "professor_ra_inquiry",
+    "path": "templates/professor_ra_inquiry.json",
+    "kind": "template",
+    "title": "Research assistant inquiry",
+    "stage": null
+  },
+  {
+    "id": "referee_brief",
+    "path": "templates/referee_brief.json",
+    "kind": "template",
+    "title": "Brief for your referee",
+    "stage": null
+  },
+  {
+    "id": "reference_request_to_referee",
+    "path": "templates/reference_request_to_referee.json",
+    "kind": "template",
+    "title": "Ask a referee for a recommendation letter",
+    "stage": null
+  },
+  {
+    "id": "thank_you_after_meeting",
+    "path": "templates/thank_you_after_meeting.json",
+    "kind": "template",
+    "title": "Thank you after a meeting",
+    "stage": null
+  }
+]

@@ -1,0 +1,49 @@
+{
+  "id": "professor_ra_inquiry",
+  "kind": "professor_ra_inquiry",
+  "name": "Research assistant inquiry",
+  "subject": "Research assistant inquiry: {your_research_interest} ({your_name})",
+  "body": "Dear {professor_name},\n\nMy name is {your_name}, and I have a {your_degree} from {your_university}. I am writing to ask if your group has a research assistant position, or if you may need help on a project.\n\nI read your recent paper, \"{professor_recent_paper_title}\". {why_it_connects}\n\nI can help with the following: {your_experience} I am available {availability}.\n\nIf there is an open position, I would like to know how to apply. If there is no position now, I would be glad to be kept in mind for the future, or to hear about any other group that could use an assistant with my skills.\n\nI have read your group page and I understand that positions depend on funding and on the needs of the project. I will be happy to start with a small task, or to do a short trial, if that helps you to decide.\n\nMy CV is attached. I can also share short samples of my work. {cv_link}\n\nThank you very much for your time and consideration.\n\nKind regards,\n{your_name}",
+  "placeholders": [
+    {
+      "name": "your_research_interest",
+      "description": "Your research interest in a few words"
+    },
+    {
+      "name": "your_name",
+      "description": "Your full name"
+    },
+    {
+      "name": "professor_name",
+      "description": "Professor's family name with title, for example 'Dr. Rahman'"
+    },
+    {
+      "name": "your_degree",
+      "description": "Your degree and field, for example 'BSc in Physics'"
+    },
+    {
+      "name": "your_university",
+      "description": "Your current or last university"
+    },
+    {
+      "name": "professor_recent_paper_title",
+      "description": "Exact title of one recent paper by the professor"
+    },
+    {
+      "name": "why_it_connects",
+      "description": "One or two sentences on how this paper connects to your own work or interest"
+    },
+    {
+      "name": "your_experience",
+      "description": "Your most relevant research or project experience, in one or two sentences"
+    },
+    {
+      "name": "availability",
+      "description": "When you can start and for how long"
+    },
+    {
+      "name": "cv_link",
+      "description": "Optional link to your online profile or portfolio"
+    }
+  ]
+}
