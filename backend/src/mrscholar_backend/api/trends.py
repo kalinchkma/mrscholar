@@ -4,17 +4,19 @@ import asyncio
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlmodel import Session, select
 
+from .. import jobs
+from ..collect.automation import mark_done, try_mark_running
 from ..models import AppSetting, InterestProfile, utcnow
 from ..professors.openalex import OpenAlexError
 from ..research import trends as tr
 from .deps import SessionDep
+from .jobs import JobStarted
 
 router = APIRouter(prefix="/trends", tags=["trends"])
-_refresh_lock = asyncio.Lock()
+KIND = "trends"
 
 FieldId = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,5}$")]
 
@@ -35,14 +37,6 @@ class RefreshIn(BaseModel):
     max_requests: Annotated[int, Field(ge=1, le=1000)] | None = None
 
 
-class RefreshOut(BaseModel):
-    run_id: int | None
-    status: str
-    found: int
-    added: int
-    error: str | None
-
-
 @router.get("", response_model=list[TrendOut])
 def list_trends(
     session: SessionDep,
@@ -56,21 +50,21 @@ def list_trends(
     return tr.top_growing(session, wanted or None, limit)
 
 
-def _client(request: Request, max_requests: int | None) -> tr.BudgetedClient:
-    with Session(request.app.state.engine) as session:
+def _client(app, max_requests: int | None) -> tr.BudgetedClient:
+    with Session(app.state.engine) as session:
         row = session.get(AppSetting, "openalex_mailto")
         mailto = row.value if row else None
-    opts: dict[str, Any] = getattr(request.app.state, "trends_client_options", {})
+    opts: dict[str, Any] = getattr(app.state, "trends_client_options", {})
     return tr.make_client(
         max_requests=max_requests,
         mailto=mailto,
-        cache_dir=request.app.state.settings.data_dir / "cache" / "openalex",
+        cache_dir=app.state.settings.data_dir / "cache" / "openalex",
         **opts,
     )
 
 
-def _profile_field_names(request: Request) -> list[str]:
-    with Session(request.app.state.engine) as session:
+def _profile_field_names(app) -> list[str]:
+    with Session(app.state.engine) as session:
         rows = session.exec(select(InterestProfile.fields)).all()
     names: list[str] = []
     for fields in rows:
@@ -80,34 +74,69 @@ def _profile_field_names(request: Request) -> list[str]:
     return names[: tr.MAX_FIELDS]
 
 
-@router.post("/refresh", response_model=RefreshOut)
-async def refresh_trends(body: RefreshIn, request: Request):
-    """Fetch topic counts from OpenAlex (budgeted). Without ``field_ids`` the fields of the
-    saved interest profiles are looked up by name."""
-    if _refresh_lock.locked():
-        raise HTTPException(status_code=409, detail="a trends refresh is already running")
-    async with _refresh_lock:
-        client = _client(request, body.max_requests)
+def _refresh_work(app, body: RefreshIn):
+    async def run(handle: jobs.JobHandle) -> dict:
+        handle.progress(message="Connecting to OpenAlex")
+        client = await asyncio.to_thread(_client, app, body.max_requests)
         try:
             ids = list(body.field_ids)
             if not ids:
-                names = await run_in_threadpool(_profile_field_names, request)
+                names = await asyncio.to_thread(_profile_field_names, app)
                 if names:
                     try:
-                        ids = await run_in_threadpool(tr.resolve_field_ids, client, names)
+                        ids = await asyncio.to_thread(tr.resolve_field_ids, client, names)
                     except (OpenAlexError, tr.BudgetExceeded):
-                        raise HTTPException(
-                            status_code=502, detail="the research service could not be reached"
-                        ) from None
+                        raise jobs.JobError("the research service could not be reached") from None
             if not ids:
-                raise HTTPException(
-                    status_code=422, detail="no fields: give field_ids or set a field in a profile"
-                )
+                raise jobs.JobError("no fields: give field_ids or set a field in a profile")
+            handle.progress(0, len(ids), "Fetching topic counts")
             year = utcnow().year - 1  # the current year is incomplete
             years = list(range(year - body.years + 1, year + 1))
-            run = await tr.compute_trends(request.app.state.engine, ids, years, client=client)
+            run = await tr.compute_trends(app.state.engine, ids, years, client=client)
         finally:
-            await run_in_threadpool(client.close)
-    return RefreshOut(
-        run_id=run.id, status=run.status, found=run.found, added=run.added, error=run.error
-    )
+            await asyncio.to_thread(client.close)
+        result = {
+            "run_id": run.id,
+            "status": run.status,
+            "found": run.found,
+            "added": run.added,
+            "error": run.error,
+        }
+        if run.status == "error":
+            handle.set_result(result)
+            raise jobs.JobError(run.error or "the refresh failed")
+        return result
+
+    async def work(handle: jobs.JobHandle) -> dict:
+        try:
+            return await run(handle)
+        finally:
+            mark_done(KIND)  # the claim taken by the endpoint
+
+    return work
+
+
+@router.post("/refresh", response_model=JobStarted, status_code=202)
+def refresh_trends(body: RefreshIn, request: Request):
+    """Start a budgeted topic-count refresh from OpenAlex in the background. Returns the job at
+    once (poll ``GET /jobs/{job_id}``; ``result`` holds run_id/status/found/added). While a
+    refresh is already running its job is returned instead of starting a second one. Without
+    ``field_ids`` the fields of the saved interest profiles are looked up by name."""
+    existing = jobs.find_active(KIND) or jobs.find_active("bootstrap")
+    if existing:
+        return {"job_id": existing["id"], "status": existing["status"]}
+    app = request.app
+    if not body.field_ids and not _profile_field_names(app):
+        raise HTTPException(
+            status_code=422, detail="no fields: give field_ids or set a field in a profile"
+        )
+    if not try_mark_running(KIND):  # the scheduler or a bootstrap holds the kind
+        raise HTTPException(status_code=409, detail="a trends refresh is already running")
+    try:
+        job = jobs.start_job(
+            KIND, "Refreshing research trends", _refresh_work(app, body), dedupe=False
+        )
+    except BaseException:
+        mark_done(KIND)
+        raise
+    return {"job_id": job["id"], "status": job["status"]}

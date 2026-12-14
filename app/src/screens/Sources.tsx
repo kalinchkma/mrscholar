@@ -6,7 +6,10 @@ import { SafeLink } from "../components/SafeLink";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { PageHeader } from "../components/PageHeader";
 import { Badge, Button, Card, CheckField, Empty, ErrorBox, Loading, Pager, SelectField, TextField } from "../components/ui";
-import { runCollectionNow } from "../lib/collect";
+import { startCollection } from "../lib/collect";
+import { ApiError } from "../lib/api";
+import { progressLine, resultNumber, type Job } from "../lib/tasks";
+import { useJob, useJobDone, useTasks } from "../lib/TasksProvider";
 import { formatDateTime } from "../lib/format";
 import { useApiQuery } from "../lib/hooks";
 import type { Page } from "../lib/types";
@@ -70,6 +73,11 @@ function runStatus(s: Source): { text: string; tone: "good" | "warn" | "bad" | "
   return { text: "OK", tone: "good" };
 }
 
+function collectSummary(job: Job): string {
+  const added = resultNumber(job, "new") ?? 0;
+  return added > 0 ? `Collection finished: ${added} new ${added === 1 ? "opportunity" : "opportunities"}.` : "Collection finished: nothing new.";
+}
+
 export function Sources() {
   const [kind, setKind] = useState("");
   const [categories, setCategories] = useState<string[]>([]);
@@ -79,7 +87,10 @@ export function Sources() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [running, setRunning] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const tasks = useTasks();
+  const { active: collecting, last: lastRun } = useJob("collect");
+  const running = starting || collecting !== undefined;
 
   const list = useApiQuery<Page<Source>>(sourcesPath({ kind: kind ? (kind as SourceKind) : undefined, category: categories as SourceCategory[], origin: origins as SourceOrigin[], limit: PAGE, offset }));
 
@@ -110,18 +121,24 @@ export function Sources() {
     }
   }
 
+  useJobDone("collect", () => list.reload());
+
   async function runNow() {
-    setRunning(true);
+    setStarting(true);
     setError("");
     setMessage("");
     try {
-      const added = await runCollectionNow();
-      setMessage(added > 0 ? `Collection finished: ${added} new ${added === 1 ? "opportunity" : "opportunities"}.` : "Collection finished: nothing new.");
-      list.reload();
+      await startCollection();
+      await tasks.refresh();
     } catch (e) {
-      setError(e instanceof Error && /HTTP 409/.test(e.message) ? "A collection is already running. Wait for it to finish." : describeSourceError(e));
+      if (e instanceof ApiError && e.status === 409) {
+        await tasks.refresh();
+        setError("A collection is already running. It is shown in the task list.");
+      } else {
+        setError(describeSourceError(e));
+      }
     } finally {
-      setRunning(false);
+      setStarting(false);
     }
   }
 
@@ -138,7 +155,7 @@ export function Sources() {
         title="Sources"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => void runNow()} disabled={running}>{running ? "Collecting, please wait..." : "Run collection now"}</Button>
+            <Button onClick={() => void runNow()} disabled={running}>{running ? "Collecting in the background..." : "Run collection now"}</Button>
             <Button variant="primary" onClick={() => { setEditing("new"); setMessage(""); }} disabled={editing === "new"}>Add source</Button>
           </div>
         }
@@ -148,6 +165,9 @@ export function Sources() {
       {editing && <SourceForm key={editing === "new" ? "new" : editing.id} source={editing === "new" ? null : editing} onCancel={() => setEditing(null)} onSaved={saved} />}
 
       <div aria-live="polite">
+        {collecting && progressLine(collecting) && <p role="status" className="mb-3 text-sm">Collecting: {progressLine(collecting)}</p>}
+        {!collecting && lastRun?.status === "done" && <p role="status" className="mb-3 text-sm">{collectSummary(lastRun)}</p>}
+        {!collecting && lastRun?.status === "failed" && <p role="alert" className="mb-3 text-danger">Collection failed{lastRun.error ? `: ${lastRun.error}` : "."}</p>}
         {message && <p role="status" className="mb-3 text-sm">{message}</p>}
         {error && <p role="alert" className="mb-3 text-danger">{error}</p>}
       </div>

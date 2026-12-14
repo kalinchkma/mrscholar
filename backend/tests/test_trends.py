@@ -6,6 +6,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from helpers import finish_job
 from sqlmodel import Session, select
 
 from mrscholar_backend.api import trends as trends_api
@@ -186,10 +187,12 @@ def test_refresh_endpoint_runs_budgeted(web):
         "sleep": lambda _s: None,
     }
     r = web.post("/trends/refresh", json={"field_ids": ["17"], "years": 2, "max_requests": 1})
-    assert r.status_code == 200, r.text
-    assert r.json()["status"] == "partial" and len(seen) == 1
+    job = finish_job(web, r)
+    assert job["status"] == "done" and job["kind"] == "trends", job
+    assert job["result"]["status"] == "partial" and len(seen) == 1
     r = web.post("/trends/refresh", json={"field_ids": ["17"], "years": 2})
-    assert r.json()["status"] == "ok" and r.json()["added"] > 0
+    job = finish_job(web, r)
+    assert job["result"]["status"] == "ok" and job["result"]["added"] > 0
     assert web.get("/trends?field_id=17").json()[0]["growth"] is not None
 
 

@@ -790,47 +790,6 @@
         "title": "DiscoverIn",
         "type": "object"
       },
-      "DiscoverOut": {
-        "properties": {
-          "authors_seen": {
-            "title": "Authors Seen",
-            "type": "integer"
-          },
-          "created": {
-            "title": "Created",
-            "type": "integer"
-          },
-          "papers_created": {
-            "title": "Papers Created",
-            "type": "integer"
-          },
-          "papers_linked": {
-            "title": "Papers Linked",
-            "type": "integer"
-          },
-          "professor_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "title": "Professor Ids",
-            "type": "array"
-          },
-          "updated": {
-            "title": "Updated",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "authors_seen",
-          "created",
-          "updated",
-          "papers_created",
-          "papers_linked",
-          "professor_ids"
-        ],
-        "title": "DiscoverOut",
-        "type": "object"
-      },
       "DiscoveryProgress": {
         "properties": {
           "batch_size": {
@@ -1644,6 +1603,155 @@
           "id"
         ],
         "title": "InterestProfileRead",
+        "type": "object"
+      },
+      "JobOut": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/JobProgress"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "status",
+          "started_at",
+          "finished_at",
+          "progress",
+          "result",
+          "error",
+          "target"
+        ],
+        "title": "JobOut",
+        "type": "object"
+      },
+      "JobProgress": {
+        "properties": {
+          "done": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "done",
+          "total",
+          "message"
+        ],
+        "title": "JobProgress",
+        "type": "object"
+      },
+      "JobStarted": {
+        "description": "202 body of the endpoints that run in the background.",
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "status"
+        ],
+        "title": "JobStarted",
         "type": "object"
       },
       "KindStatus": {
@@ -5277,53 +5385,6 @@
         "title": "RefreshIn",
         "type": "object"
       },
-      "RefreshOut": {
-        "properties": {
-          "added": {
-            "title": "Added",
-            "type": "integer"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error"
-          },
-          "found": {
-            "title": "Found",
-            "type": "integer"
-          },
-          "run_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Run Id"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "run_id",
-          "status",
-          "found",
-          "added",
-          "error"
-        ],
-        "title": "RefreshOut",
-        "type": "object"
-      },
       "RunLogRead": {
         "properties": {
           "changed_count": {
@@ -5587,27 +5648,6 @@
           }
         },
         "title": "ScanIn",
-        "type": "object"
-      },
-      "ScanOut": {
-        "properties": {
-          "accepting_status": {
-            "title": "Accepting Status",
-            "type": "string"
-          },
-          "signals": {
-            "items": {
-              "$ref": "#/components/schemas/SignalRead"
-            },
-            "title": "Signals",
-            "type": "array"
-          }
-        },
-        "required": [
-          "accepting_status",
-          "signals"
-        ],
-        "title": "ScanOut",
         "type": "object"
       },
       "SearchIn": {
@@ -9228,6 +9268,16 @@
               ],
               "title": "Statuses"
             }
+          },
+          {
+            "in": "query",
+            "name": "include_unknown_country",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Unknown Country",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -9675,6 +9725,103 @@
         "summary": "Update",
         "tags": [
           "interest-profiles"
+        ]
+      }
+    },
+    "/jobs": {
+      "get": {
+        "description": "Newest first. ``active=true`` lists queued/running jobs, ``false`` the finished ones.",
+        "operationId": "list_jobs_jobs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "active",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Active"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/JobOut"
+                  },
+                  "title": "Response List Jobs Jobs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Jobs",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/jobs/{job_id}": {
+      "get": {
+        "description": "404 for unknown ids and for anything that is not a 32-character lowercase hex id.",
+        "operationId": "get_job_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Job",
+        "tags": [
+          "jobs"
         ]
       }
     },
@@ -10838,6 +10985,16 @@
               ],
               "title": "Statuses"
             }
+          },
+          {
+            "in": "query",
+            "name": "include_unknown_country",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Unknown Country",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -11365,6 +11522,16 @@
               ],
               "title": "Statuses"
             }
+          },
+          {
+            "in": "query",
+            "name": "include_unknown_country",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Unknown Country",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -11852,6 +12019,16 @@
                 }
               ],
               "title": "Statuses"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_unknown_country",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Unknown Country",
+              "type": "boolean"
             }
           }
         ],
@@ -13114,7 +13291,7 @@
     },
     "/professors/discover": {
       "post": {
-        "description": "Bounded synchronous run: at most a handful of OpenAlex calls (see max_authors).",
+        "description": "Start a bounded OpenAlex discovery in the background (see max_authors). Returns the job;\n``result`` holds the counts and professor_ids. While a professor discovery is running its\njob is returned instead of starting another.",
         "operationId": "discover_professors_professors_discover_post",
         "requestBody": {
           "content": {
@@ -13127,11 +13304,11 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DiscoverOut"
+                  "$ref": "#/components/schemas/JobStarted"
                 }
               }
             },
@@ -13485,6 +13662,7 @@
     },
     "/professors/{item_id}/scan-signals": {
       "post": {
+        "description": "Scan the professor's page for 'accepting students' signals in the background. Returns the\njob; ``result`` holds accepting_status and the new signal ids. A scan already running for\nthis professor is returned instead of starting another.",
         "operationId": "scan_signals_professors__item_id__scan_signals_post",
         "parameters": [
           {
@@ -13515,11 +13693,11 @@
           }
         },
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScanOut"
+                  "$ref": "#/components/schemas/JobStarted"
                 }
               }
             },
@@ -15250,7 +15428,7 @@
     },
     "/trends/refresh": {
       "post": {
-        "description": "Fetch topic counts from OpenAlex (budgeted). Without ``field_ids`` the fields of the\nsaved interest profiles are looked up by name.",
+        "description": "Start a budgeted topic-count refresh from OpenAlex in the background. Returns the job at\nonce (poll ``GET /jobs/{job_id}``; ``result`` holds run_id/status/found/added). While a\nrefresh is already running its job is returned instead of starting a second one. Without\n``field_ids`` the fields of the saved interest profiles are looked up by name.",
         "operationId": "refresh_trends_trends_refresh_post",
         "requestBody": {
           "content": {
@@ -15263,11 +15441,11 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RefreshOut"
+                  "$ref": "#/components/schemas/JobStarted"
                 }
               }
             },

@@ -11,6 +11,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, col, select
 
+from .. import jobs
 from ..models import AppSetting, DiscoveryRun, InterestProfile, RunLog, utcnow
 from .fetcher import Fetcher
 from .runner import run_and_release, try_start
@@ -35,12 +36,36 @@ def scheduler_enabled(engine: Engine) -> bool:
     return not (row is not None and row.value.strip().lower() in OFF_VALUES)
 
 
+JOB_LABELS = {
+    "feeds": "funding feeds",
+    "universities": "university page discovery",
+    "professors": "professor discovery",
+    "trends": "research trends",
+}
+
+
+def _scheduled_job(kind: str, what: str) -> jobs.JobHandle | None:
+    """Show a scheduler run in the job registry. Never blocks or fails the run."""
+    try:
+        return jobs.create_job(kind, f"Scheduled: {what}")
+    except jobs.TooManyJobsError:
+        return None
+
+
 def _run_due(engine: Engine, fetcher_factory: Callable[[], Fetcher]) -> None:
     run_id = try_start(engine)
     if run_id is None:
         log.info("scheduled collection skipped: a run is already in progress")
         return
-    run_and_release(engine, run_id, only_due=True, fetcher_factory=fetcher_factory)
+    handle = _scheduled_job("collect", "collection of due sources")
+    try:
+        run_and_release(engine, run_id, only_due=True, fetcher_factory=fetcher_factory)
+    except BaseException as exc:
+        if handle is not None:
+            handle.fail(f"scheduled run failed ({type(exc).__name__})")
+        raise
+    if handle is not None:
+        handle.finish({"run_id": run_id})
 
 
 def _catch_up(engine: Engine, fetcher_factory: Callable[[], Fetcher]) -> None:
@@ -88,6 +113,7 @@ def _guarded(job_id: str, engine: Engine, work: Callable[[], Awaitable[object]])
     kind, period, _ = AUTOMATION_JOBS[job_id]
     api_kind = JOB_KINDS[job_id]
     claimed = False
+    handle: jobs.JobHandle | None = None
     try:
         if job_id not in BATCH_JOBS and _recently_ran(engine, kind, period):
             log.info("job %s skipped: ran recently", job_id)
@@ -96,13 +122,18 @@ def _guarded(job_id: str, engine: Engine, work: Callable[[], Awaitable[object]])
         if not claimed:
             log.info("job %s skipped: already running", job_id)
             return
+        handle = _scheduled_job(api_kind, JOB_LABELS.get(api_kind, job_id))
         asyncio.run(work())
+        if handle is not None:
+            handle.finish()
         log.info("job %s finished", job_id)
     except BaseException as exc:  # a job must never take the scheduler down
         if isinstance(exc, KeyboardInterrupt | SystemExit):
             raise
         # Only the exception type: messages and tracebacks can carry URLs with keys.
         log.error("job %s failed: %s", job_id, type(exc).__name__)
+        if handle is not None:
+            handle.fail(f"scheduled run failed ({type(exc).__name__})")
     finally:
         if claimed:
             mark_done(api_kind)

@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { apiJson } from "../lib/api";
+import { progressLine, resultNumber, type JobStarted } from "../lib/tasks";
+import { useJob, useJobDone, useTasks } from "../lib/TasksProvider";
 import { formatDate, formatDateTime, label } from "../lib/format";
 import { jsonInit, useApiQuery } from "../lib/hooks";
 import { ACCEPTING_LABEL, scanErrorMessage } from "../lib/professors";
@@ -9,7 +11,7 @@ import { topicOptions } from "../lib/vocab";
 import { MultiSelect } from "@/components/MultiSelect";
 import { SearchSelect } from "@/components/SearchSelect";
 import { useProfessorFacets, useVocabData, useVocabOptions } from "./professors/useChoices";
-import type { DraftOut, OutreachEmail, Page, Paper, Professor, ScanOut, Signal } from "../lib/types";
+import type { DraftOut, OutreachEmail, Page, Paper, Professor, Signal } from "../lib/types";
 import { DraftStarter, EmailEditor } from "../components/EmailDraft";
 import { SafeLink } from "../components/SafeLink";
 import { ArrowLeft, BookOpen, Building2, Mail, Quote, Users } from "lucide-react";
@@ -183,30 +185,40 @@ function ContactForm({ professor, onSaved }: { professor: Professor; onSaved: ()
 
 function ScanPanel({ professor, onScanned }: { professor: Professor; onScanned: () => void }) {
   const [url, setUrl] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<ScanOut>();
+  const tasks = useTasks();
+  const { active: job, last } = useJob("professor_signals", professor.id);
+  const busy = starting || job !== undefined;
+  useJobDone("professor_signals", onScanned, professor.id);
 
   async function scan() {
-    setBusy(true);
+    setStarting(true);
     setError("");
     try {
       const body = url.trim() ? { url: url.trim() } : {};
-      const out = await apiJson<ScanOut>(`/professors/${professor.id}/scan-signals`, jsonInit("POST", body));
-      setResult(out);
-      onScanned();
+      await tasks.startJob(() => apiJson<JobStarted>(`/professors/${professor.id}/scan-signals`, jsonInit("POST", body)), { kind: "professor_signals", target: professor.id });
     } catch (e) {
       setError(scanErrorMessage(e));
     } finally {
-      setBusy(false);
+      setStarting(false);
     }
   }
   return (
     <Card className="mb-3 flex flex-col gap-3">
       <TextField label="Page to check (optional)" value={url} onChange={setUrl} placeholder={professor.lab_url ?? "https://..."} hint="Leave empty to use the saved lab page." />
-      <div><Button disabled={busy} onClick={() => void scan()}>{busy ? "Checking..." : "Check lab page"}</Button></div>
+      <div><Button disabled={busy} onClick={() => void scan()}>{busy ? "Checking in the background..." : "Check lab page"}</Button></div>
       {error && <InlineError>{error}</InlineError>}
-      {result && <p role="status" className="text-sm">Found {result.signals.length} {result.signals.length === 1 ? "signal" : "signals"}. Status: {label(result.accepting_status)}.</p>}
+      <div aria-live="polite">
+        {job && <p role="status" className="text-sm text-muted">{progressLine(job) || "Reading the page..."}</p>}
+        {!job && last?.status === "failed" && <InlineError>{`The scan failed${last.error ? `: ${last.error}` : "."}`}</InlineError>}
+        {!job && last?.status === "done" && (
+          <p role="status" className="text-sm">
+            Found {resultNumber(last, "signals_added") ?? 0} new {resultNumber(last, "signals_added") === 1 ? "signal" : "signals"}.
+            {typeof last.result?.accepting_status === "string" && <> Status: {label(last.result.accepting_status)}.</>}
+          </p>
+        )}
+      </div>
     </Card>
   );
 }

@@ -227,9 +227,11 @@ export interface DiscoverOut {
   papers_linked: number;
   professor_ids: number[];
 }
+/** Result of a finished professor_signals job. */
 export interface ScanOut {
   accepting_status: string;
-  signals: Signal[];
+  signals_added: number;
+  signal_ids: number[];
 }
 
 export interface Template {

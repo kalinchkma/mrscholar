@@ -5,7 +5,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from helpers import make, uni
+from helpers import finish_job, make, uni
 
 from mrscholar_backend.collect.fetcher import Fetcher
 from mrscholar_backend.professors.discovery import normalize_orcid
@@ -58,11 +58,16 @@ def use_pages(api, pages, resolver=lambda _h, _p: ["93.184.216.34"]):
     )
 
 
-def discover(api, u, **kw):
+def start_discover(api, u, **kw):
     return api.post(
         "/professors/discover",
         json={"university_id": u["id"], "topics": ["machine learning"], **kw},
     )
+
+
+def discover(api, u, **kw):
+    """Start a discovery, wait for its job and return the final job."""
+    return finish_job(api, start_discover(api, u, **kw))
 
 
 # ---------------------------------------------------------------- discovery
@@ -71,9 +76,9 @@ def discover(api, u, **kw):
 def test_discovery_creates_professors_and_papers_and_rerun_adds_none(api):
     u = uni(api, "ETH", ror_id=ROR, country="CH")
     use_openalex(api, oa_handler())
-    r = discover(api, u)
-    assert r.status_code == 200, r.text
-    first = r.json()
+    job = discover(api, u)
+    assert job["status"] == "done" and job["kind"] == "professors", job
+    first = job["result"]
     assert first["created"] == 2 and first["updated"] == 0 and first["papers_linked"] > 0
     profs = api.get("/professors").json()["items"]
     assert len(profs) == 2
@@ -86,7 +91,7 @@ def test_discovery_creates_professors_and_papers_and_rerun_adds_none(api):
     assert 1 <= papers["total"] <= 5 and papers["items"][0]["title"]
 
     total_papers = api.get("/papers?limit=200").json()["total"]
-    second = discover(api, u).json()
+    second = discover(api, u)["result"]
     assert second["created"] == 0 and second["updated"] == 2 and second["papers_created"] == 0
     assert api.get("/professors").json()["total"] == 2
     assert api.get("/papers?limit=200").json()["total"] == total_papers
@@ -127,19 +132,19 @@ def test_discovery_rejects_invalid_ror_before_any_request(api, ror):
     u = uni(api, "Odd", ror_id=ror)
     seen = []
     use_openalex(api, oa_handler(seen))
-    assert discover(api, u).status_code == 422
+    assert start_discover(api, u).status_code == 422
     assert seen == []
 
 
 def test_discovery_filters_juniors_and_requires_ror(api):
     u = uni(api, "No ROR")
     use_openalex(api, oa_handler())
-    assert discover(api, u).status_code == 422
+    assert start_discover(api, u).status_code == 422
     u2 = uni(api, "ETH", ror_id=ROR)
     data = fixture("authors")
     data["results"][0]["summary_stats"]["h_index"] = 1  # a student-like profile
     use_openalex(api, oa_handler(authors=lambda _r: httpx.Response(200, json=data)))
-    assert discover(api, u2).json()["created"] == 1
+    assert discover(api, u2)["result"]["created"] == 1
 
 
 def test_discovery_sends_mailto_only_when_set_and_never_hardcoded(api):
@@ -181,12 +186,12 @@ def test_discovery_validation_and_unknown_university(api):
         lambda _r: httpx.Response(403, json={}),
     ],
 )
-def test_discovery_bad_openalex_answers_are_502_not_crashes(api, resp):
+def test_discovery_bad_openalex_answers_fail_the_job_not_crash(api, resp):
     u = uni(api, "ETH", ror_id=ROR)
     use_openalex(api, oa_handler(topics=resp))
-    r = discover(api, u)
-    assert r.status_code == 502
-    assert "Traceback" not in r.text
+    job = discover(api, u)
+    assert job["status"] == "failed" and job["result"] is None
+    assert job["error"] and "Traceback" not in str(job) and len(job["error"]) <= 300
     assert api.get("/professors").json()["total"] == 0
 
 
@@ -209,7 +214,7 @@ def test_discovery_tolerates_malformed_records(api):
             works=lambda _r: httpx.Response(200, json=works),
         ),
     )
-    assert discover(api, u).json()["created"] == 1
+    assert discover(api, u)["result"]["created"] == 1
 
 
 def test_openalex_client_retries_caches_and_caps(tmp_path):
@@ -274,16 +279,19 @@ def test_scan_signals_stores_quote_url_date_and_sets_label(api):
             "<p>I am looking for PhD students for Fall 2027.</p></body></html>"
         },
     )
-    r = api.post(f"/professors/{p['id']}/scan-signals", json={})
-    assert r.status_code == 200, r.text
-    out = r.json()
-    assert out["accepting_status"] == "accepting"
-    sig = out["signals"][0]
+    job = finish_job(api, api.post(f"/professors/{p['id']}/scan-signals", json={}))
+    assert job["status"] == "done" and job["kind"] == "professor_signals", job
+    assert job["target"] == str(p["id"])
+    out = job["result"]
+    assert out["accepting_status"] == "accepting" and out["signals_added"] == 1
+    sig = api.get(f"/professors/{p['id']}/signals").json()["items"][0]
+    assert sig["id"] == out["signal_ids"][0]
     assert sig["kind"] == "accepting_students" and "PhD students" in sig["text"]
     assert sig["source_url"] == "https://lab.example.org/" and sig["observed_at"]
     assert api.get(f"/professors/{p['id']}").json()["accepting_status"] == "accepting"
     # rescanning adds no duplicate evidence
-    api.post(f"/professors/{p['id']}/scan-signals", json={})
+    again = finish_job(api, api.post(f"/professors/{p['id']}/scan-signals", json={}))
+    assert again["result"]["signals_added"] == 0
     assert api.get(f"/professors/{p['id']}/signals").json()["total"] == 1
 
 
@@ -297,42 +305,52 @@ def test_scan_signals_none_found_is_unknown_and_not_accepting(api):
         },
     )
     r = api.post(f"/professors/{p['id']}/scan-signals", json={"url": "https://lab.example.org/a"})
-    assert r.json() == {"accepting_status": "unknown", "signals": []}
+    job = finish_job(api, r)
+    assert job["status"] == "done"
+    assert job["result"] == {"accepting_status": "unknown", "signals_added": 0, "signal_ids": []}
     assert api.get(f"/professors/{p['id']}").json()["accepting_status"] == "unknown"
     r = api.post(f"/professors/{p['id']}/scan-signals", json={"url": "https://lab.example.org/b"})
-    assert r.json()["accepting_status"] == "not_accepting"
+    assert finish_job(api, r)["result"]["accepting_status"] == "not_accepting"
 
 
-@pytest.mark.parametrize(
-    "url",
-    [
-        "http://127.0.0.1/",
-        "http://10.0.0.5/x",
-        "http://169.254.169.254/latest/meta-data/",
-        "http://[::1]/",
-        "file:///etc/passwd",
-        "ftp://example.org/",
-        "http://user@localhost:8080/",
-        "javascript:alert(1)",
-    ],
-)
-def test_scan_signals_rejects_ssrf_and_bad_schemes(api, url):
+BLOCKED_AT_FETCH = [
+    "http://127.0.0.1/",
+    "http://10.0.0.5/x",
+    "http://169.254.169.254/latest/meta-data/",
+    "http://[::1]/",
+    "http://user@localhost:8080/",
+]
+REJECTED_BY_VALIDATOR = ["file:///etc/passwd", "ftp://example.org/", "javascript:alert(1)"]
+
+
+@pytest.mark.parametrize("url", BLOCKED_AT_FETCH)
+def test_scan_signals_ssrf_targets_fail_the_job_and_store_nothing(api, url):
     p = setup_prof(api)
     use_pages(api, {"/": "x"}, resolver=lambda _h, _p: ["10.0.0.1"])
-    r = api.post(f"/professors/{p['id']}/scan-signals", json={"url": url})
-    assert r.status_code in (422,), r.text
+    job = finish_job(api, api.post(f"/professors/{p['id']}/scan-signals", json={"url": url}))
+    assert job["status"] == "failed" and job["result"] is None and job["error"], job
+    assert "Traceback" not in str(job)
+    assert api.get(f"/professors/{p['id']}/signals").json()["total"] == 0
+
+
+@pytest.mark.parametrize("url", REJECTED_BY_VALIDATOR)
+def test_scan_signals_bad_schemes_are_422_and_start_no_job(api, url):
+    p = setup_prof(api)
+    use_pages(api, {"/": "x"}, resolver=lambda _h, _p: ["10.0.0.1"])
+    assert api.post(f"/professors/{p['id']}/scan-signals", json={"url": url}).status_code == 422
+    assert api.get("/jobs").json() == []
     assert api.get(f"/professors/{p['id']}/signals").json()["total"] == 0
 
 
 def test_scan_signals_private_dns_blocked_and_input_errors(api):
     p = setup_prof(api)
     use_pages(api, {"/": "x"}, resolver=lambda _h, _p: ["192.168.1.9"])
-    assert (
-        api.post(
-            f"/professors/{p['id']}/scan-signals", json={"url": "https://evil.example.org/"}
-        ).status_code
-        == 422
+    job = finish_job(
+        api,
+        api.post(f"/professors/{p['id']}/scan-signals", json={"url": "https://evil.example.org/"}),
     )
+    assert job["status"] == "failed" and job["error"] and "192.168" not in job["error"]
+    assert api.get(f"/professors/{p['id']}/signals").json()["total"] == 0
     assert (
         api.post(f"/professors/{p['id']}/scan-signals", json={}).status_code == 422
     )  # no url, no lab_url

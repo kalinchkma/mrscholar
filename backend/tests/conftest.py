@@ -32,3 +32,12 @@ def anon(tmp_path):
     app = create_app(Settings(data_dir=tmp_path / "anon", token=TOKEN))
     with TestClient(app) as c:
         yield c
+
+
+@pytest.fixture(autouse=True)
+def _fresh_job_registry():
+    """The job registry is process-wide; start every test with an empty one."""
+    from mrscholar_backend import jobs
+
+    jobs.reset()
+    yield

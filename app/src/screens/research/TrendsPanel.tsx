@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useJob, useJobDone, useTasks } from "../../lib/TasksProvider";
+import { progressLine, type JobStarted } from "../../lib/tasks";
 import { apiJson } from "../../lib/api";
 import { jsonInit, useApiQuery } from "../../lib/hooks";
 import { researchErrorMessage } from "../../lib/research";
@@ -16,22 +18,33 @@ export function TrendsPanel() {
   const vocab = useVocabData();
   const [fieldIds, setFieldIds] = useState<string[]>([]);
   const trends = useApiQuery<Trend[]>(`/trends${buildQuery({ limit: 30, field_ids: cleanFieldIds(fieldIds) })}`);
-  const [running, setRunning] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const tasks = useTasks();
+  const { active: job, last } = useJob("trends");
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState("");
+  const running = starting || job !== undefined;
+  useJobDone("trends", () => trends.reload());
 
   async function refresh() {
-    setRunning(true);
-    setMsg(null);
+    setStarting(true);
+    setStartError("");
     try {
-      const r = await apiJson<TrendRefreshOut>("/trends/refresh", jsonInit("POST", { field_ids: cleanFieldIds(fieldIds, 10) }));
-      setMsg({ ok: r.status !== "error", text: trendRefreshMessage(r) });
-      trends.reload();
+      await tasks.startJob(() => apiJson<JobStarted>("/trends/refresh", jsonInit("POST", { field_ids: cleanFieldIds(fieldIds, 10) })), { kind: "trends" });
     } catch (e) {
-      setMsg({ ok: false, text: researchErrorMessage(e) });
+      setStartError(researchErrorMessage(e));
     } finally {
-      setRunning(false);
+      setStarting(false);
     }
   }
+  const msg = startError
+    ? { ok: false, text: startError }
+    : job
+      ? null
+      : last?.status === "failed"
+        ? { ok: false, text: `Refresh failed${last.error ? `: ${last.error}` : "."}` }
+        : last?.status === "done" && last.result
+          ? { ok: (last.result.status as string) !== "error", text: trendRefreshMessage(last.result as unknown as TrendRefreshOut) }
+          : null;
   const bars = trendBars(trends.data ?? [], 12);
 
   return (
@@ -42,12 +55,13 @@ export function TrendsPanel() {
             <h2 className="flex items-center gap-2 text-base font-semibold"><TrendingUp className="size-4 text-muted" aria-hidden="true" />Growing topics in your fields</h2>
             <p className="text-sm text-muted">Year-over-year growth in published works, from OpenAlex topic counts.</p>
           </div>
-          <Button variant="primary" disabled={running} aria-busy={running} onClick={() => void refresh()}>{running ? "Refreshing..." : "Refresh trends"}</Button>
+          <Button variant="primary" disabled={running} aria-busy={running} onClick={() => void refresh()}>{running ? "Refreshing in the background..." : "Refresh trends"}</Button>
         </div>
         <div className="mt-3 max-w-md">
           <MultiSelect label="Fields" options={fieldIdOptions(vocab)} value={fieldIds} onChange={setFieldIds} max={10} placeholder="Your interest fields" />
         </div>
         <div aria-live="polite">
+          {job && progressLine(job) && <p role="status" className="mt-2 text-sm text-muted">{progressLine(job)}</p>}
           {msg && (msg.ok ? <p role="status" className="mt-2 text-sm text-success">{msg.text}</p> : <InlineError className="mt-2">{msg.text}</InlineError>)}
         </div>
       </Card>

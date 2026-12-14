@@ -3,7 +3,11 @@ import { listen } from "@tauri-apps/api/event";
 import { apiJson, getHealth, resetConnection } from "./lib/api";
 import { filtersFromInterest, type OppFilters } from "./lib/filters";
 import { useResolvedFilters } from "./lib/useResolvedFilters";
-import { runCollectionNow } from "./lib/collect";
+import { startCollection } from "./lib/collect";
+import { notify } from "./lib/notify";
+import { resultNumber } from "./lib/tasks";
+import { TasksProvider, useTasks } from "./lib/TasksProvider";
+import { TasksIndicator } from "./components/TasksIndicator";
 import { startDeadlineAlerts } from "./lib/deadlineAlerts";
 import { inTauri } from "./lib/tauri";
 import { loadActiveInterest, needsOnboarding } from "./lib/onboarding";
@@ -182,7 +186,16 @@ export default function App() {
   return <Shell interest={boot.interest} />;
 }
 
-function Shell({ interest: initialInterest }: { interest: InterestProfile | null }) {
+function Shell({ interest }: { interest: InterestProfile | null }) {
+  return (
+    <TasksProvider>
+      <ShellBody interest={interest} />
+    </TasksProvider>
+  );
+}
+
+function ShellBody({ interest: initialInterest }: { interest: InterestProfile | null }) {
+  const { onJobDone, refresh } = useTasks();
   const [tab, setTab] = useState<Tab>("home");
   const [oppId, setOppId] = useState<number | null>(null);
   const [defaults, setDefaults] = useState(() => filtersFromInterest(initialInterest));
@@ -194,7 +207,17 @@ function Shell({ interest: initialInterest }: { interest: InterestProfile | null
     if (!inTauri()) return;
     let off: (() => void) | undefined;
     let gone = false;
-    void listen("tray-run-collection", () => void runCollectionNow().catch(() => undefined)).then((fn) => {
+    const onTray = () => {
+      const off = onJobDone("collect", (job) => {
+        off();
+        const added = resultNumber(job, "new") ?? 0;
+        if (added > 0) void notify("Collection finished", `${added} new ${added === 1 ? "opportunity" : "opportunities"} found.`);
+      });
+      startCollection()
+        .then(() => refresh())
+        .catch(() => off());
+    };
+    void listen("tray-run-collection", onTray).then((fn) => {
       if (gone) fn();
       else off = fn;
     });
@@ -202,7 +225,7 @@ function Shell({ interest: initialInterest }: { interest: InterestProfile | null
       gone = true;
       off?.();
     };
-  }, []);
+  }, [onJobDone, refresh]);
 
   // Desktop deadline alerts: on start and every 6 hours (no-op while notifications are off).
   useEffect(() => (inTauri() ? startDeadlineAlerts() : undefined), []);
@@ -257,6 +280,10 @@ function Shell({ interest: initialInterest }: { interest: InterestProfile | null
         <div className="mt-2 flex items-center justify-between px-1 md:mt-0">
           <span className="px-2 font-mono text-xs tracking-[0.08em] text-muted uppercase">Theme</span>
           <ThemeToggle />
+        </div>
+        <div className="mt-1 flex items-center justify-between px-1">
+          <span className="px-2 font-mono text-xs tracking-[0.08em] text-muted uppercase">Tasks</span>
+          <TasksIndicator />
         </div>
       </nav>
       <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 md:p-6">

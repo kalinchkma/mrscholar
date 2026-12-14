@@ -8,6 +8,7 @@ from . import (
     exports,
     facets,
     guides,
+    jobs,
     opportunities,
     papers,
     people,
@@ -55,6 +56,7 @@ def build_api_router() -> APIRouter:
         facets.router,
         targets.router,
         automation.router,
+        jobs.router,
     ):
         api.include_router(r)
     return api

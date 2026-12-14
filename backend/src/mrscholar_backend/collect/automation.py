@@ -18,6 +18,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, col, func, select
 
+from .. import jobs
 from ..models import (
     AppSetting,
     DiscoveryRun,
@@ -87,28 +88,60 @@ def _jobs(engine: Engine, data_dir: Path) -> dict[str, Callable[[], Awaitable[ob
     }
 
 
-async def _run_claimed(engine: Engine, data_dir: Path, kinds: list[str]) -> None:
-    jobs = _jobs(engine, data_dir)
-    for kind in kinds:
+async def _run_claimed(
+    engine: Engine,
+    data_dir: Path,
+    kinds: list[str],
+    handle: jobs.JobHandle | None = None,
+) -> list[str]:
+    """Run each claimed kind in turn. Returns the kinds that failed."""
+    work = _jobs(engine, data_dir)
+    failed: list[str] = []
+    total = len(kinds)
+    for n, kind in enumerate(kinds):
+        if handle is not None:
+            handle.progress(n, total, f"Running {kind}")
         try:
-            await jobs[kind]()
+            await work[kind]()
         except Exception as exc:  # one failing kind must not stop the others
+            failed.append(kind)
             log.error("bootstrap %s failed: %s", kind, type(exc).__name__)
         finally:
             mark_done(kind)
+    if handle is not None:
+        handle.progress(total, total, "finished")
+    return failed
 
 
-def _thread_main(engine: Engine, data_dir: Path, kinds: list[str]) -> None:
+def _thread_main(
+    engine: Engine,
+    data_dir: Path,
+    kinds: list[str],
+    handle: jobs.JobHandle | None = None,
+) -> None:
     try:
-        asyncio.run(_run_claimed(engine, data_dir, kinds))
+        failed = asyncio.run(_run_claimed(engine, data_dir, kinds, handle))
+        if handle is not None:
+            handle.finish({"kinds": kinds, "failed": failed})
     except BaseException as exc:
         if isinstance(exc, KeyboardInterrupt | SystemExit):
             raise
         log.error("bootstrap failed: %s", type(exc).__name__)
+        if handle is not None:
+            handle.fail(f"bootstrap failed ({type(exc).__name__})")
     finally:
         for kind in kinds:
             mark_done(kind)  # idempotent; covers a crash before a kind was reached
         _bootstrap_lock.release()
+
+
+def _bootstrap_job(kinds: list[str]) -> jobs.JobHandle | None:
+    try:
+        handle = jobs.create_job("bootstrap", "Setting up automation", target=None)
+    except jobs.TooManyJobsError:
+        return None
+    handle.progress(0, len(kinds), "starting")
+    return handle
 
 
 def start_bootstrap(engine: Engine, data_dir: Path) -> tuple[list[str], list[str]]:
@@ -121,19 +154,23 @@ def start_bootstrap(engine: Engine, data_dir: Path) -> tuple[list[str], list[str
         return [], list(KINDS)
     started: list[str] = []
     skipped: list[str] = []
+    handle: jobs.JobHandle | None = None
     try:
         for kind in KINDS:
             (started if try_mark_running(kind) else skipped).append(kind)
         if not started:
             _bootstrap_lock.release()
             return [], skipped
+        handle = _bootstrap_job(started)
         threading.Thread(
             target=_thread_main,
-            args=(engine, data_dir, list(started)),
+            args=(engine, data_dir, list(started), handle),
             name="mrscholar-bootstrap",
             daemon=True,
         ).start()
     except BaseException:
+        if handle is not None:
+            handle.fail("could not start")
         for kind in started:
             mark_done(kind)
         _bootstrap_lock.release()

@@ -21,6 +21,8 @@ import {
 } from "../../lib/automation";
 import { progressPercent, progressText, scheduleNote } from "../../lib/discovery";
 import { Progress } from "@/components/ui/progress";
+import { progressLine } from "../../lib/tasks";
+import { useJob, useJobDone, useTasks } from "../../lib/TasksProvider";
 
 const ICONS: Record<AutomationKind, LucideIcon> = { feeds: Rss, universities: GraduationCap, professors: BookOpen, trends: TrendingUp };
 const TONE_VARIANT = { plain: "secondary", good: "success", warn: "warning", bad: "danger", gold: "goldSoft" } as const satisfies Record<StatusTone, string>;
@@ -72,7 +74,12 @@ export function AutomationCard() {
   const [note, setNote] = useState("");
   const [failure, setFailure] = useState("");
 
-  const running = starting || (status?.running.length ?? 0) > 0;
+  const tasks = useTasks();
+  const { active: bootJob, last: bootLast } = useJob("bootstrap");
+  const running = starting || bootJob !== undefined || (status?.running.length ?? 0) > 0;
+  useJobDone("bootstrap", refresh);
+  useJobDone("discovery", refresh);
+  useJobDone("collect", refresh);
 
   async function runNow() {
     setStarting(true);
@@ -82,6 +89,7 @@ export function AutomationCard() {
       const r = await runBootstrap();
       setNote(r.started.length ? "Started. Results appear here as they arrive." : "Everything is already running or up to date.");
       refresh();
+      await tasks.refresh();
     } catch (e) {
       setFailure(e instanceof Error ? e.message : "The run could not be started.");
     } finally {
@@ -103,6 +111,8 @@ export function AutomationCard() {
       </CardHeader>
       <CardContent className="space-y-4 px-4">
         <div aria-live="polite">
+          {bootJob && progressLine(bootJob) && <p role="status" className="text-sm">{progressLine(bootJob)}</p>}
+          {!bootJob && bootLast?.status === "failed" && <p role="alert" className="text-sm text-danger">Setup failed{bootLast.error ? `: ${bootLast.error}` : "."}</p>}
           {note && <p role="status" className="text-sm">{note}</p>}
           {failure && <p role="alert" className="text-sm text-danger">{failure}</p>}
         </div>

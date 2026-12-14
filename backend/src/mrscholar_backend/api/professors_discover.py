@@ -7,16 +7,18 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
-from sqlmodel import col, select
+from sqlmodel import Session, col, select
 
+from .. import jobs
 from .. import schemas as s
 from ..collect.fetcher import Fetcher, FetchError
 from ..models import AppSetting, OutreachEmail, Professor, Profile, Template, University, utcnow
 from ..professors import drafts
-from ..professors.discovery import DiscoveryError, discover, latest_paper, need_id
+from ..professors.discovery import ROR_RE, DiscoveryError, discover, latest_paper, need_id
 from ..professors.openalex import OpenAlexClient, OpenAlexError
 from ..professors.signals import scan_url
 from .deps import SessionDep, get_or_404
+from .jobs import JobStarted
 
 log = logging.getLogger("mrscholar.professors")
 router = APIRouter(prefix="/professors", tags=["professors"])
@@ -44,23 +46,9 @@ class DiscoverIn(BaseModel):
         return [_no_nul(t) for t in v]
 
 
-class DiscoverOut(BaseModel):
-    authors_seen: int
-    created: int
-    updated: int
-    papers_created: int
-    papers_linked: int
-    professor_ids: list[int]
-
-
 class ScanIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     url: s.Url | None = None
-
-
-class ScanOut(BaseModel):
-    accepting_status: str
-    signals: list[s.SignalRead]
 
 
 class DraftIn(BaseModel):
@@ -84,12 +72,12 @@ class DraftOut(s.OutreachRead):
     gaps: list[str]
 
 
-def _openalex_factory(request: Request):
-    factory = getattr(request.app.state, "openalex_client_factory", None)
+def _openalex_factory(app):
+    factory = getattr(app.state, "openalex_client_factory", None)
     if factory is not None:
         return factory
-    settings = request.app.state.settings
-    engine = request.app.state.engine
+    settings = app.state.settings
+    engine = app.state.engine
 
     def make() -> OpenAlexClient:
         from sqlmodel import Session
@@ -102,55 +90,109 @@ def _openalex_factory(request: Request):
     return make
 
 
-@router.post("/discover", response_model=DiscoverOut)
+def _discover_work(app, uni_id: int, body: DiscoverIn):
+    def work(handle: jobs.JobHandle) -> dict:
+        try:
+            handle.progress(message="Asking OpenAlex")
+            with Session(app.state.engine) as session:
+                uni = session.get(University, uni_id)
+                if uni is None:
+                    raise jobs.JobError("university not found")
+                with _openalex_factory(app)() as client:
+                    res = discover(
+                        session,
+                        client,
+                        uni,
+                        body.topics,
+                        years=body.years,
+                        max_authors=body.max_authors,
+                    )
+        except DiscoveryError as exc:
+            raise jobs.JobError(str(exc)) from None
+        except OpenAlexError as exc:
+            log.warning("openalex discovery failed: %s", exc)
+            raise jobs.JobError(str(exc)) from None
+        finally:
+            _DISCOVER_LOCK.release()
+        return {
+            "authors_seen": res.authors_seen,
+            "created": res.created,
+            "updated": res.updated,
+            "papers_created": res.papers_created,
+            "papers_linked": res.papers_linked,
+            "professor_ids": res.professor_ids or [],
+        }
+
+    return work
+
+
+@router.post("/discover", response_model=JobStarted, status_code=202)
 def discover_professors(body: DiscoverIn, request: Request, session: SessionDep):
-    """Bounded synchronous run: at most a handful of OpenAlex calls (see max_authors)."""
+    """Start a bounded OpenAlex discovery in the background (see max_authors). Returns the job;
+    ``result`` holds the counts and professor_ids. While a professor discovery is running its
+    job is returned instead of starting another."""
     uni = get_or_404(session, University, body.university_id, "university")
+    if not uni.ror_id or not ROR_RE.fullmatch(uni.ror_id):
+        raise HTTPException(status_code=422, detail="this university has no valid ROR id")
+    existing = jobs.find_active("professors")
+    if existing:
+        return {"job_id": existing["id"], "status": existing["status"]}
     if not _DISCOVER_LOCK.acquire(blocking=False):
         raise HTTPException(status_code=409, detail="a discovery run is already in progress")
     try:
-        with _openalex_factory(request)() as client:
-            res = discover(
-                session,
-                client,
-                uni,
-                body.topics,
-                years=body.years,
-                max_authors=body.max_authors,
-            )
-    except DiscoveryError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from None
-    except OpenAlexError as exc:
-        session.rollback()
-        log.warning("openalex discovery failed: %s", exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from None
-    finally:
+        job = jobs.start_job(
+            "professors",
+            f"Finding professors at {uni.name}",
+            _discover_work(request.app, body.university_id, body),
+            target=str(body.university_id),
+            dedupe=False,
+        )
+    except BaseException:
         _DISCOVER_LOCK.release()
-    return {
-        "authors_seen": res.authors_seen,
-        "created": res.created,
-        "updated": res.updated,
-        "papers_created": res.papers_created,
-        "papers_linked": res.papers_linked,
-        "professor_ids": res.professor_ids or [],
-    }
+        raise
+    return {"job_id": job["id"], "status": job["status"]}
 
 
-@router.post("/{item_id}/scan-signals", response_model=ScanOut)
+def _scan_work(app, prof_id: int, url: str):
+    def work(handle: jobs.JobHandle) -> dict:
+        factory = getattr(app.state, "collect_fetcher_factory", Fetcher)
+        fetcher = factory()
+        try:
+            with Session(app.state.engine) as session:
+                prof = session.get(Professor, prof_id)
+                if prof is None:
+                    raise jobs.JobError("professor not found")
+                label, added = scan_url(session, fetcher, prof, url)
+                signal_ids = [sig.id for sig in added]
+        except FetchError as exc:
+            raise jobs.JobError(str(exc)) from None
+        finally:
+            fetcher.close()
+        return {
+            "accepting_status": label,
+            "signals_added": len(signal_ids),
+            "signal_ids": signal_ids,
+        }
+
+    return work
+
+
+@router.post("/{item_id}/scan-signals", response_model=JobStarted, status_code=202)
 def scan_signals(item_id: int, request: Request, session: SessionDep, body: ScanIn | None = None):
+    """Scan the professor's page for 'accepting students' signals in the background. Returns the
+    job; ``result`` holds accepting_status and the new signal ids. A scan already running for
+    this professor is returned instead of starting another."""
     prof = get_or_404(session, Professor, item_id, "professor")
     url = (body.url if body else None) or prof.lab_url
     if not url:
         raise HTTPException(status_code=422, detail="give a url or set the professor's lab_url")
-    factory = getattr(request.app.state, "collect_fetcher_factory", Fetcher)
-    fetcher = factory()
-    try:
-        label, added = scan_url(session, fetcher, prof, url)
-    except FetchError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from None
-    finally:
-        fetcher.close()
-    return {"accepting_status": label, "signals": added}
+    job = jobs.start_job(
+        "professor_signals",
+        f"Scanning {prof.name} for openings",
+        _scan_work(request.app, item_id, url),
+        target=str(item_id),
+    )
+    return {"job_id": job["id"], "status": job["status"]}
 
 
 def _find_template(session, key: str) -> Template | None:

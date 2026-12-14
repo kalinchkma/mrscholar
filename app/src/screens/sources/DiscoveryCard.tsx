@@ -7,6 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { apiFetch } from "../../lib/api";
 import { fetchStatus } from "../../lib/automation";
+import { jobPercent, progressLine } from "../../lib/tasks";
+import { useJob, useJobDone, useTasks } from "../../lib/TasksProvider";
 import {
   BATCH_KEY,
   BATCH_MAX,
@@ -38,6 +40,15 @@ export function DiscoveryCard({ onStarted }: { onStarted: () => void }) {
   const [batchText, setBatchText] = useState("");
   const [settingMsg, setSettingMsg] = useState<{ ok: boolean; text: string }>();
   const [saving, setSaving] = useState(false);
+  const [nonce, setNonce] = useState(0);
+  const tasks = useTasks();
+  const { active: job, last } = useJob("discovery");
+  const running = busy || job !== undefined;
+  const jobPct = job ? jobPercent(job) : null;
+  useJobDone("discovery", () => {
+    setNonce((n) => n + 1);
+    onStarted();
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -60,7 +71,7 @@ export function DiscoveryCard({ onStarted }: { onStarted: () => void }) {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [nonce]);
 
   const batchError = batchText === "" && !progress ? null : validateBatchSize(batchText);
   const scope: DiscoveryScope = progress && isScope(progress.scope) ? progress.scope : "all";
@@ -84,8 +95,13 @@ export function DiscoveryCard({ onStarted }: { onStarted: () => void }) {
     setMsg(undefined);
     try {
       const res = await apiFetch("/discovery/universities/run", { method: "POST" });
-      const m = discoveryMessage(res.status);
+      let m = discoveryMessage(res.status);
+      if (res.status === 202) {
+        const body = (await res.json().catch(() => null)) as { university_ids?: unknown[] } | null;
+        if (body && Array.isArray(body.university_ids) && body.university_ids.length === 0) m = { ok: true, text: "No universities need checking right now." };
+      }
       setMsg(m);
+      if (res.status === 409 || m.ok) await tasks.refresh();
       if (m.ok) onStarted();
     } catch {
       setMsg({ ok: false, text: "Discovery could not be started. Is the app still starting up?" });
@@ -100,13 +116,20 @@ export function DiscoveryCard({ onStarted }: { onStarted: () => void }) {
         <CardTitle className="text-lg">Discover university pages</CardTitle>
         <CardDescription className="text-muted">Looks for scholarship and research pages on your target universities' websites and adds them as sources.</CardDescription>
         <CardAction>
-          <Button disabled={busy} onClick={() => void run()}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
-            Discover university pages now
+          <Button disabled={running} aria-busy={running} onClick={() => void run()}>
+            {running ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
+            {running ? "Discovering in the background..." : "Discover university pages now"}
           </Button>
         </CardAction>
       </CardHeader>
       <div className="space-y-2 px-4">
+        {job && (
+          <div className="space-y-1" aria-live="polite">
+            <Progress value={jobPct ?? 0} aria-label="Discovery run progress" />
+            <p className="text-sm">{progressLine(job) || "Starting..."}</p>
+          </div>
+        )}
+        {!job && last?.status === "failed" && <p role="alert" className="text-sm text-danger">Discovery failed{last.error ? `: ${last.error}` : "."}</p>}
         {progress ? (
           <>
             <Progress value={progressPercent(progress.universities_checked, progress.universities_total)} aria-label="University pages progress" />

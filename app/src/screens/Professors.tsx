@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiJson } from "../lib/api";
+import { progressLine, resultNumber, type JobStarted } from "../lib/tasks";
+import { useJob, useJobDone, useTasks } from "../lib/TasksProvider";
 import { jsonInit, useApiQuery } from "../lib/hooks";
 import { loadActiveInterest } from "../lib/onboarding";
 import { ACCEPTING_LABEL, discoverErrorMessage, dueCount } from "../lib/professors";
@@ -9,7 +11,7 @@ import { countryOptions, topicOptions } from "../lib/vocab";
 import { MultiSelect } from "@/components/MultiSelect";
 import { UniversityPicker } from "./professors/UniversityPicker";
 import { useProfessorFacets, useVocabData, useVocabOptions } from "./professors/useChoices";
-import type { DiscoverOut, OutreachEmail, Page, Professor } from "../lib/types";
+import type { OutreachEmail, Page, Professor } from "../lib/types";
 import { Info } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -50,9 +52,11 @@ function Directory({ onOpen }: { onOpen: (id: number) => void }) {
   const [uniIds, setUniIds] = useState<string[]>([]);
   const [topics, setTopics] = useState<string[]>([]);
   const [filters, setFilters] = useState<ProfessorFilters>(EMPTY_PROFESSOR_FILTERS);
-  const [busy, setBusy] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<DiscoverOut>();
+  const tasks = useTasks();
+  const { active: job, last } = useJob("professors");
+  const busy = starting || job !== undefined;
   const facets = useProfessorFacets();
   const vocab = useVocabData();
   const vocabOpts = useVocabOptions();
@@ -71,20 +75,22 @@ function Directory({ onOpen }: { onOpen: (id: number) => void }) {
   const list = useApiQuery<Page<Professor>>(`/professors${professorQuery(filters)}`);
   const topicChoices = mergeOptions(facetOptions(facets?.topics), vocab ? topicOptions(vocab) : []);
   const discoverIn = discoverBody(uniIds, topics);
+  useJobDone("professors", () => list.reload());
   async function discover() {
     if (!discoverIn) return;
-    setBusy(true);
+    setStarting(true);
     setError("");
-    setResult(undefined);
     try {
-      setResult(await apiJson<DiscoverOut>("/professors/discover", jsonInit("POST", discoverIn)));
-      list.reload();
+      await tasks.startJob(() => apiJson<JobStarted>("/professors/discover", jsonInit("POST", discoverIn)), { kind: "professors" });
     } catch (e) {
       setError(discoverErrorMessage(e));
     } finally {
-      setBusy(false);
+      setStarting(false);
     }
   }
+  const created = resultNumber(last, "created") ?? 0;
+  const updated = resultNumber(last, "updated") ?? 0;
+  const found = Array.isArray(last?.result?.professor_ids) ? last.result.professor_ids.length : created + updated;
 
   return (
     <div className="flex flex-col gap-4">
@@ -93,11 +99,12 @@ function Directory({ onOpen }: { onOpen: (id: number) => void }) {
           <UniversityPicker label="University" value={uniIds} onChange={setUniIds} single />
           <MultiSelect label="Research topics" options={topicChoices} value={topics} onChange={setTopics} allowCustom placeholder="Search or add topics..." />
           <div className="flex items-center gap-3 sm:col-span-2">
-            <Button type="submit" variant="primary" disabled={!discoverIn || busy}>{busy ? "Searching, this can take a minute..." : "Find professors"}</Button>
-            {busy && <span role="status" className="text-sm text-muted">Asking OpenAlex for authors and papers...</span>}
+            <Button type="submit" variant="primary" disabled={!discoverIn || busy}>{busy ? "Searching in the background..." : "Find professors"}</Button>
+            {job && <span role="status" className="text-sm text-muted">{job.label}{progressLine(job) ? `: ${progressLine(job)}` : "..."} You can switch pages while this runs.</span>}
           </div>
           {error && <div className="sm:col-span-2"><InlineError>{error}</InlineError></div>}
-          {result && <p role="status" className="text-sm sm:col-span-2">Found {result.professor_ids.length} professors: {result.created} new, {result.updated} updated.</p>}
+          {!job && last?.status === "failed" && <div className="sm:col-span-2"><InlineError>{`The search failed${last.error ? `: ${last.error}` : "."}`}</InlineError></div>}
+          {!job && last?.status === "done" && <p role="status" className="text-sm sm:col-span-2">Found {found} professors: {created} new, {updated} updated.</p>}
         </form>
       </Card>
 

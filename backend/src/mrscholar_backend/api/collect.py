@@ -1,18 +1,70 @@
 """Collection endpoints: start a background run and read its status."""
 
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import col, func, select
 
-from ..collect.engine import RUN_LOCK
+from .. import jobs
+from ..collect.engine import RUN_LOCK, run_online
 from ..collect.fetcher import Fetcher
-from ..collect.runner import run_and_release, try_start
+from ..collect.runner import try_start
 from ..models import RunLog, Source
 from .deps import SessionDep
 
 router = APIRouter(prefix="/collect", tags=["collect"])
+log = logging.getLogger("mrscholar.collect")
+
+
+def _run_tracked(
+    engine,
+    run_id: int,
+    handle: jobs.JobHandle,
+    *,
+    source_ids: list[int] | None,
+    force: bool,
+    fetcher_factory,
+) -> None:
+    """Background body for a run started with ``try_start``: reports to the job registry and
+    always releases the run lock."""
+    checked = 0
+    total = len(source_ids) if source_ids else None
+    handle.progress(0, total, "starting")
+
+    def on_outcome(_outcome) -> None:
+        nonlocal checked
+        checked += 1
+        handle.progress(checked, total, f"{checked} sources checked")
+
+    try:
+        run = run_online(
+            engine,
+            run_id,
+            fetcher_factory=fetcher_factory,
+            source_ids=source_ids,
+            force=force,
+            on_outcome=on_outcome,
+        )
+        handle.finish(
+            {
+                "run_id": run_id,
+                "sources_checked": run.sources_checked,
+                "new": run.new_count,
+                "changed": run.changed_count,
+                "failed": run.failed_count,
+            }
+        )
+    except Exception as exc:
+        log.exception("collection run %s failed", run_id)
+        handle.fail(f"collection run failed ({type(exc).__name__})")
+    except BaseException:
+        # Cancellation: do not leave the job "running" forever.
+        handle.fail("collection run was cancelled")
+        raise
+    finally:
+        RUN_LOCK.release()
 
 
 class CollectRunIn(BaseModel):
@@ -67,10 +119,16 @@ def start_collect(
     if run_id is None:
         raise HTTPException(status_code=409, detail="a collection run is already in progress")
     factory = getattr(request.app.state, "collect_fetcher_factory", Fetcher)
+    try:
+        handle = jobs.create_job("collect", "Collecting sources", target=None)
+    except jobs.TooManyJobsError:
+        RUN_LOCK.release()
+        raise HTTPException(status_code=503, detail="too many background jobs") from None
     background.add_task(
-        run_and_release,
+        _run_tracked,
         engine,
         run_id,
+        handle,
         source_ids=source_ids,
         force=body.force,
         fetcher_factory=factory,
