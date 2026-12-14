@@ -16,6 +16,11 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _WS = re.compile(r"\s+")
 
 
+def strip_control(value: str) -> str:
+    """Remove control characters (including NUL) but keep newlines and tabs."""
+    return _CONTROL.sub("", value)
+
+
 def clean(value: str | None, limit: int = MAX_TEXT) -> str | None:
     """Strip control characters (including NUL), collapse whitespace, truncate."""
     if value is None:
@@ -171,16 +176,22 @@ def degree_levels(text: str) -> list[str]:
 
 
 _FULL = re.compile(
-    r"fully[- ]funded|full(?:y)? (?:scholarship|funding|financial support)|"
-    r"full tuition (?:fee )?(?:waiver|coverage)|covers? (?:all|full) (?:tuition|costs)|"
-    r"full-ride|full scholarships?",
+    r"(?<!not )(?<!non-)fully[- ]funded|full(?:y)? (?:scholarship|funding|financial support)|"
+    r"full tuition (?:fee )?(?:waiver|coverage)|covers? (?:all|full) (?:tuition|costs|expenses)|"
+    r"full tuition (?:fees? )?(?:and|plus|\+|&|,) (?:a )?(?:living|monthly|stipend|maintenance|"
+    r"travel|accommodation)|all expenses paid|full-ride|full scholarships?",
     re.I,
 )
 _PARTIAL = re.compile(
-    r"partial(?:ly)?[- ](?:funded|scholarship|funding)|part-funded|contribution towards", re.I
+    r"partial(?:ly)?[- ](?:funded|scholarship|funding)|part-funded|contribution towards|"
+    r"partial (?:tuition|waiver|award|support|coverage)|partially (?:covers?|covered)",
+    re.I,
 )
 _TUITION = re.compile(r"tuition (?:fee|fees|waiver)|tuition-free|free tuition", re.I)
-_STIPEND = re.compile(r"stipend|monthly allowance|living allowance|maintenance allowance", re.I)
+_STIPEND = re.compile(
+    r"stipend|monthly allowance|living allowance|maintenance allowance|living expenses covered",
+    re.I,
+)
 
 
 def funding_type(text: str) -> str:
@@ -252,11 +263,63 @@ def fee_info(text: str) -> Fee:
     return Fee(None, None, waiver, clean(waiver_sentence, 500))
 
 
+# Bounded number patterns: no nested open-ended quantifiers, so no catastrophic backtracking.
+_NUM = r"(?:\d{1,3}(?:,\d{3}){1,4}(?:\.\d{1,2})?|\d{1,12}(?:\.\d{1,2})?)(?!\d)"
+_MULT = r"(?:[kKmM]\b|\s(?:million|thousand)\b)?"
+_PERIOD = r"(?:\s?(?:per|/|a)\s?(?:month|year|annum|week))?"
 _AMOUNT = re.compile(
-    rf"(?:[$£€¥]|\b{_CODES}\s)\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:per|/|a)\s?(?:month|year|annum|week))?"
+    rf"(?:[$£€¥]|\b{_CODES}\s)\s?(?:{_NUM}){_MULT}"
+    rf"(?:\s?(?:-|–|—|to)\s?(?:[$£€¥]|{_CODES}\s?)?\s?(?:{_NUM}){_MULT})?{_PERIOD}"
 )
+_AMOUNT_TRAIL = re.compile(rf"\b(?:{_NUM}){_MULT}\s?{_CODES}\b{_PERIOD}")
+_MONEY = re.compile(
+    rf"(?:(?P<sym>[$£€¥])|\b(?P<code>{_CODES})\s?)\s?(?P<num>{_NUM})(?P<mult>{_MULT})"
+)
+_MONEY_TRAIL = re.compile(rf"\b(?P<num>{_NUM})(?P<mult>{_MULT})\s?(?P<code>{_CODES})\b")
+_MULTIPLIERS = {"k": 1e3, "m": 1e6, "million": 1e6, "thousand": 1e3}
+MAX_AMOUNT = 1e12
+MAX_AMOUNT_SCAN = 5_000
+MAX_AMOUNT_MATCHES = 20
 
 
 def amount_text(text: str) -> str | None:
-    m = _AMOUNT.search(text)
+    text = text[:MAX_TEXT]
+    m = _AMOUNT.search(text) or _AMOUNT_TRAIL.search(text)
     return clean(m.group(0), MAX_SHORT) if m else None
+
+
+@dataclass(frozen=True)
+class Amount:
+    value: float
+    currency: str
+
+
+def parse_amount(text: str | None) -> Amount | None:
+    """The largest money figure in ``text`` (so a range gives its upper end), with its currency.
+
+    Handles $, £, €, ¥ and ISO codes before or after the number, thousands separators and
+    k/M/million suffixes. Returns None for anything that is not a plausible amount.
+    """
+    if not text:
+        return None
+    text = strip_control(text)[:MAX_AMOUNT_SCAN]
+    best: Amount | None = None
+    seen = 0
+    for pat in (_MONEY, _MONEY_TRAIL):
+        for m in pat.finditer(text):
+            seen += 1
+            if seen > MAX_AMOUNT_MATCHES:
+                break
+            try:
+                value = float(m.group("num").replace(",", ""))
+            except ValueError:
+                continue
+            mult = (m.group("mult") or "").strip().lower()
+            value *= _MULTIPLIERS.get(mult, 1.0)
+            groups = m.groupdict()
+            code = _SYMBOLS.get(groups.get("sym") or "") or (groups.get("code") or "").upper()
+            if not code or not (0 < value < MAX_AMOUNT):
+                continue
+            if best is None or value > best.value:
+                best = Amount(value, code)
+    return best

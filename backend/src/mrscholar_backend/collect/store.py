@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlmodel import Session, col, delete, select
 
+from ..linking import UniversityIndex
 from ..models import (
     ChangeLog,
     Opportunity,
@@ -28,6 +29,19 @@ TRACKED = (
     "app_fee_currency",
     "official_url",
 )
+# Detail fields: filled in when empty, never logged as changes and never overwritten by a
+# re-run (a person may have corrected them). ``amount_value`` follows ``amount_text`` below.
+ENRICH = (
+    "fields",
+    "eligibility",
+    "english_tests",
+    "documents",
+    "how_to_apply",
+    "apply_url",
+    "duration",
+    "amount_value",
+    "amount_currency",
+)
 MAX_LOG_VALUE = 2000
 
 
@@ -39,7 +53,7 @@ class UpsertResult:
 
 
 def _is_empty(value: Any) -> bool:
-    return value is None or value == [] or value == "" or value == "unknown"
+    return value is None or value in ([], {}, "", "unknown")
 
 
 def _fmt(value: Any) -> str | None:
@@ -91,6 +105,23 @@ def _set_deadlines(session: Session, opp_id: int, cand: Candidate) -> None:
         )
 
 
+def _fill_empty(existing: Opportunity, cand: Candidate) -> bool:
+    """Copy detail fields (and their evidence) the row does not have yet. True if any changed."""
+    filled = False
+    for name in ENRICH:
+        new = getattr(cand, name)
+        if _is_empty(new) or not _is_empty(getattr(existing, name)):
+            continue
+        setattr(existing, name, new)
+        filled = True
+    if filled:
+        evidence = dict(existing.extracted_evidence or {})
+        for key, value in cand.evidence.items():
+            evidence.setdefault(key, value)
+        existing.extracted_evidence = evidence
+    return filled
+
+
 def upsert_candidates(
     session: Session, source: Source, candidates: list[Candidate], now: dt.datetime
 ) -> UpsertResult:
@@ -99,6 +130,16 @@ def upsert_candidates(
         raise RuntimeError("missing database id")
     result = UpsertResult()
     seen_keys: set[str] = set()
+    index: UniversityIndex | None = None
+
+    def university_for(cand: Candidate) -> int | None:
+        nonlocal index
+        if source.university_id is not None:
+            return source.university_id
+        if index is None:
+            index = UniversityIndex.load(session)
+        return index.find(urls=[cand.official_url, cand.key], names=[cand.title, source.name])
+
     for cand in candidates:
         if cand.key in seen_keys:
             continue
@@ -115,7 +156,16 @@ def upsert_candidates(
                 fields=cand.fields,
                 funding_type=cand.funding_type,
                 amount_text=cand.amount_text,
+                amount_value=cand.amount_value,
+                amount_currency=cand.amount_currency,
                 intake=cand.intake,
+                eligibility=cand.eligibility,
+                english_tests=cand.english_tests,
+                documents=cand.documents,
+                how_to_apply=cand.how_to_apply,
+                apply_url=cand.apply_url,
+                duration=cand.duration,
+                university_id=university_for(cand),
                 app_fee_amount=cand.app_fee_amount,
                 app_fee_currency=cand.app_fee_currency,
                 fee_waiver=cand.fee_waiver,
@@ -145,6 +195,7 @@ def upsert_candidates(
                 )
             )
         changed = False
+        changed_names: set[str] = set()
         for name in TRACKED:
             new, old = getattr(cand, name), getattr(existing, name)
             if _is_empty(new) or new == old:
@@ -160,6 +211,15 @@ def upsert_candidates(
             )
             setattr(existing, name, new)
             changed = True
+            changed_names.add(name)
+        if "amount_text" in changed_names:
+            # The amount changed: its parsed value and currency follow it.
+            if cand.amount_value is not None:
+                existing.amount_value = cand.amount_value
+                existing.amount_currency = cand.amount_currency
+        _fill_empty(existing, cand)
+        if existing.university_id is None:
+            existing.university_id = university_for(cand)
         if cand.fee_waiver and not existing.fee_waiver:
             existing.fee_waiver = True
             existing.fee_waiver_text = cand.fee_waiver_text

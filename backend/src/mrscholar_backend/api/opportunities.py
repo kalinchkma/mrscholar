@@ -9,13 +9,19 @@ from sqlalchemy import and_, exists, func, or_, text
 from sqlmodel import Session, col, select
 
 from .. import schemas as s
+from ..matching import match_opportunity
 from ..models import (
     ChangeLog,
+    InterestProfile,
     Opportunity,
     OpportunityDeadline,
     OpportunitySource,
+    Professor,
+    Profile,
+    Source,
     University,
 )
+from ..related import MIN_SIMILARITY, is_expired, opportunity_similarity, professor_relevance
 from . import multi as mu
 from .deps import (
     PageDep,
@@ -45,6 +51,12 @@ TRACKED = (
     "verification",
 )
 OpportunityPatch = s.partial(s.OpportunityWrite, "OpportunityPatch")
+
+# sort=match ranks at most this many rows (the newest ones that pass the filters).
+MATCH_SORT_CAP = 2_000
+# Candidate rows loaded to rank similar opportunities and professors.
+RELATED_POOL = 500
+RelatedLimit = Annotated[int, Query(ge=1, le=20)]
 
 
 def _today() -> date:
@@ -94,7 +106,7 @@ def opp_filters(
     verification: s.Verification | None = None,
     university_id: int | None = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
-    sort: Annotated[str, Query(pattern="^(deadline|newest)$")] = "newest",
+    sort: Annotated[str, Query(pattern="^(deadline|newest|match)$")] = "newest",
     types: Annotated[list[s.OpportunityType] | None, mu.CAP] = None,
     funding_types: Annotated[list[s.FundingType] | None, mu.CAP] = None,
     countries: mu.CountryCodes = None,
@@ -228,7 +240,22 @@ def build_query(f: OppFilters) -> Any:
     return stmt
 
 
-def build_reads(session: Session, opps: list[Opportunity]) -> list[dict[str, Any]]:
+def _match_context(session: Session) -> tuple[Profile | None, InterestProfile] | None:
+    """The profile and the active interest profile, loaded once. None without an interest."""
+    interest = session.exec(
+        select(InterestProfile)
+        .where(col(InterestProfile.active).is_(True))
+        .order_by(col(InterestProfile.id))
+        .limit(1)
+    ).first()
+    if interest is None:
+        return None
+    return session.get(Profile, 1), interest
+
+
+def build_reads(
+    session: Session, opps: list[Opportunity], *, with_match: bool = False
+) -> list[dict[str, Any]]:
     ids = [o.id for o in opps]
     deadlines: dict[int, list[dict[str, Any]]] = {i: [] for i in ids}
     sources: dict[int, list[int]] = {i: [] for i in ids}
@@ -260,6 +287,7 @@ def build_reads(session: Session, opps: list[Opportunity]) -> list[dict[str, Any
             else []
         )
     }
+    context = _match_context(session) if with_match else None
     out = []
     for o in opps:
         data = {k: getattr(o, k) for k in s.OpportunityIn.model_fields}
@@ -272,13 +300,35 @@ def build_reads(session: Session, opps: list[Opportunity]) -> list[dict[str, Any
             university_name=uni.name if uni else None,
             university_tier=uni.tier_overall if uni else None,
         )
+        if with_match:
+            data["match"] = (
+                match_opportunity(o, context[0], context[1], deadlines=deadlines[o.id])
+                if context
+                else None
+            )
         out.append(data)
     return out
 
 
 def _list(session: Session, f: OppFilters, page: Pagination) -> dict[str, Any]:
+    if f.sort == "match":
+        return _list_by_match(session, f, page)
     rows, total = paginate(session, build_query(f), page)
-    return make_page(build_reads(session, rows), total, page)
+    return make_page(build_reads(session, rows, with_match=True), total, page)
+
+
+def _list_by_match(session: Session, f: OppFilters, page: Pagination) -> dict[str, Any]:
+    """Best match first. The score is computed in Python (it reads several tables and the
+    profile), so SQL cannot order by it. Trade-off: only the newest ``MATCH_SORT_CAP`` rows that
+    pass the filters are ranked, then paged here; ``total`` still counts every filtered row, and
+    pages past the cap are empty. Without an active interest profile the order stays newest
+    first. Ties keep the newest-first order."""
+    stmt = build_query(f)
+    total = session.exec(select(func.count()).select_from(stmt.order_by(None).subquery())).one()
+    rows = list(session.exec(stmt.limit(MATCH_SORT_CAP)).all())
+    reads = build_reads(session, rows, with_match=True)
+    reads.sort(key=lambda r: -(r["match"]["score"] if r["match"] else 0))
+    return make_page(reads[page.offset : page.offset + page.limit], int(total), page)
 
 
 # Fixed paths first so they are not captured by /{item_id}.
@@ -323,13 +373,97 @@ def create_opportunity(body: s.OpportunityWrite, session: SessionDep):
     _set_sources(session, opp.id, body.source_ids)
     session.commit()
     session.refresh(opp)
-    return build_reads(session, [opp])[0]
+    return build_reads(session, [opp], with_match=True)[0]
 
 
-@router.get("/{item_id}", response_model=s.OpportunityRead)
+@router.get("/{item_id}", response_model=s.OpportunityDetail)
 def get_opportunity(item_id: int, session: SessionDep):
     opp = get_or_404(session, Opportunity, item_id, "opportunity")
-    return build_reads(session, [opp])[0]
+    data = build_reads(session, [opp], with_match=True)[0]
+    data["sources"] = [
+        {
+            "id": src.id,
+            "name": src.name,
+            "url": src.url,
+            "found_url": link.found_url,
+            "last_checked": src.last_checked,
+            "last_success": src.last_success,
+        }
+        for link, src in session.exec(
+            select(OpportunitySource, Source)
+            .join(Source, col(Source.id) == col(OpportunitySource.source_id))
+            .where(OpportunitySource.opportunity_id == opp.id)
+            .order_by(col(Source.id))
+        )
+    ]
+    uni = session.get(University, opp.university_id) if opp.university_id is not None else None
+    data["university"] = (
+        {
+            "id": uni.id,
+            "name": uni.name,
+            "country": uni.country,
+            "city": uni.city,
+            "website": uni.website,
+            "tier_overall": uni.tier_overall,
+        }
+        if uni
+        else None
+    )
+    return data
+
+
+@router.get("/{item_id}/similar", response_model=list[s.SimilarOpportunity])
+def similar_opportunities(item_id: int, session: SessionDep, limit: RelatedLimit = 6):
+    """Other active, not expired opportunities that look like this one, most similar first."""
+    opp = get_or_404(session, Opportunity, item_id, "opportunity")
+    same = [Opportunity.type == opp.type]
+    if opp.country:
+        same.append(Opportunity.country == opp.country)
+    if opp.university_id is not None:
+        same.append(Opportunity.university_id == opp.university_id)
+    pool = session.exec(
+        select(Opportunity)
+        .where(Opportunity.status == "active", Opportunity.id != item_id, or_(*same))
+        .order_by(col(Opportunity.first_seen).desc(), col(Opportunity.id).desc())
+        .limit(RELATED_POOL)
+    ).all()
+    deadlines: dict[int, list[OpportunityDeadline]] = {o.id: [] for o in pool}
+    if pool:
+        for d in session.exec(
+            select(OpportunityDeadline).where(
+                col(OpportunityDeadline.opportunity_id).in_(list(deadlines))
+            )
+        ):
+            deadlines[d.opportunity_id].append(d)
+    today = _today()
+    scored = [
+        (opportunity_similarity(opp, o), o) for o in pool if not is_expired(deadlines[o.id], today)
+    ]
+    scored = [(sc, o) for sc, o in scored if sc >= MIN_SIMILARITY]
+    scored.sort(key=lambda t: (-t[0], -t[1].id))
+    top = scored[:limit]
+    reads = build_reads(session, [o for _, o in top], with_match=True)
+    for read, (sc, _) in zip(reads, top, strict=True):
+        read["similarity"] = sc
+    return reads
+
+
+@router.get("/{item_id}/professors", response_model=list[s.ProfessorRead])
+def opportunity_professors(item_id: int, session: SessionDep, limit: RelatedLimit = 6):
+    """Professors at the opportunity's university whose topics overlap its fields and title."""
+    opp = get_or_404(session, Opportunity, item_id, "opportunity")
+    if opp.university_id is None:
+        return []
+    pool = session.exec(
+        select(Professor)
+        .where(Professor.university_id == opp.university_id)
+        .order_by(col(Professor.h_index).desc(), col(Professor.id))
+        .limit(RELATED_POOL)
+    ).all()
+    scored = [(professor_relevance(p.topics, opp), p) for p in pool]
+    scored = [(sc, p) for sc, p in scored if sc > 0]
+    scored.sort(key=lambda t: (-t[0], -(t[1].h_index or 0), t[1].id))
+    return [p for _, p in scored[:limit]]
 
 
 @router.patch("/{item_id}", response_model=s.OpportunityRead)
@@ -370,7 +504,7 @@ def update_opportunity(item_id: int, body: OpportunityPatch, session: SessionDep
     session.add(opp)
     session.commit()
     session.refresh(opp)
-    return build_reads(session, [opp])[0]
+    return build_reads(session, [opp], with_match=True)[0]
 
 
 @router.delete("/{item_id}", status_code=204)

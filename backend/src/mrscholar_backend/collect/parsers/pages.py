@@ -1,7 +1,9 @@
 """HTML parsers: a single programme page, and a WordPress-style list of posts."""
 
+import re
 from urllib.parse import urljoin
 
+from .. import extract
 from .. import normalize as nz
 from ..candidate import (
     MAX_CANDIDATES_PER_SOURCE,
@@ -14,6 +16,13 @@ from ..candidate import (
 from ..htmlutil import main_text, meta, node_text, page_title, parse_html
 
 DESCRIPTION_FALLBACK_CHARS = 600
+MAX_LINKS_SCANNED = 2_000
+MAX_STEPS = 8
+_APPLY_LINK = re.compile(
+    r"(?i)^(?:apply(?: now| online| here| today| directly)?|start (?:your |an? )?application|"
+    r"online application|apply (?:to|for) [^.]{1,40})\s*[!»>→]*$"
+)
+_HOW_HEADING = re.compile(r"(?i)\bhow to apply\b|\bapplication (?:process|procedure|steps)\b")
 
 
 def _decode(content: bytes | str) -> str:
@@ -46,6 +55,46 @@ def _fill_from_text(cand: Candidate, text: str, ctx: ParseContext) -> None:
         cand.deadlines.append(Deadline(d.date, d.is_rolling, d.note))
     if cand.deadlines and cand.deadlines[0].note:
         cand.evidence["deadline"] = cand.deadlines[0].note
+    extract.enrich_candidate(cand, text)
+
+
+def _apply_link(tree, base_url: str) -> str | None:
+    """The first link that is plainly an 'Apply' button and leads somewhere else."""
+    for node in tree.css("a[href]")[:MAX_LINKS_SCANNED]:
+        label = node_text(node)
+        if len(label) > 80 or not _APPLY_LINK.match(label):
+            continue
+        href = safe_http_url(urljoin(base_url, (node.attributes.get("href") or "").strip()))
+        if href and href != safe_http_url(base_url):
+            return href
+    return None
+
+
+def _how_to_apply_steps(tree) -> str | None:
+    """Items of the list (or paragraphs) that follow a 'How to apply' heading."""
+    for heading in tree.css("h1,h2,h3,h4")[:200]:
+        if not _HOW_HEADING.search(node_text(heading)):
+            continue
+        node = heading.next
+        for _ in range(20):  # a few siblings at most: the content right under the heading
+            if node is None:
+                break
+            if node.tag.startswith("-"):  # text and comment nodes
+                node = node.next
+                continue
+            if node.tag in ("ol", "ul"):
+                items = [node_text(li) for li in node.css("li")[:MAX_STEPS]]
+                items = [i for i in items if i and len(i) <= 400]
+                if items:
+                    return nz.clean(" ".join(f"{n}. {i}" for n, i in enumerate(items, 1)), 1_500)
+            elif node.tag == "p":
+                para = node_text(node)
+                if para:
+                    return nz.clean(para, 600)
+            elif node.tag in ("h1", "h2", "h3", "h4"):
+                break
+            node = node.next
+    return None
 
 
 def parse_page(content: bytes | str, ctx: ParseContext) -> list[Candidate]:
@@ -68,6 +117,13 @@ def parse_page(content: bytes | str, ctx: ParseContext) -> list[Candidate]:
         official_url=ctx.url,
     )
     _fill_from_text(cand, f"{title}. {text}", ctx)
+    steps = _how_to_apply_steps(tree)
+    if steps:
+        cand.how_to_apply = steps
+        cand.evidence["how_to_apply"] = steps
+    cand.apply_url = _apply_link(tree, ctx.url)
+    if cand.apply_url:
+        cand.evidence["apply_url"] = cand.apply_url
     return [cand]
 
 

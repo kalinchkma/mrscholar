@@ -347,6 +347,9 @@ class OpportunityIn(Schema):
     fee_waiver: bool = False
     fee_waiver_text: OptText | None = None
     official_url: Url | None = None
+    how_to_apply: OptText | None = None
+    apply_url: Url | None = None
+    duration: Short | None = None
     status: OpportunityStatus = OpportunityStatus.active
     verification: Verification = Verification.auto
     last_checked: UtcDt | None = None
@@ -360,6 +363,16 @@ class OpportunityWrite(OpportunityIn):
     source_ids: Annotated[list[int], Field(max_length=100)] = []
 
 
+class MatchReason(ReadSchema):
+    label: str
+    ok: bool | None = None  # None: the data needed to decide is missing
+
+
+class MatchRead(ReadSchema):
+    score: Annotated[int, Field(ge=0, le=100)]
+    reasons: list[MatchReason] = []
+
+
 class OpportunityRead(OpportunityIn, ReadSchema):
     id: int
     first_seen: UtcDt
@@ -367,6 +380,37 @@ class OpportunityRead(OpportunityIn, ReadSchema):
     source_ids: list[int] = []
     university_name: str | None = None
     university_tier: str | None = None
+    # Fit with the active interest profile; null when there is none.
+    match: MatchRead | None = None
+
+
+class OpportunitySourceBrief(ReadSchema):
+    id: int
+    name: str | None = None
+    url: str
+    found_url: str | None = None
+    last_checked: UtcDt | None = None
+    last_success: UtcDt | None = None
+
+
+class OpportunityUniversityBrief(ReadSchema):
+    id: int
+    name: str
+    country: str | None = None
+    city: str | None = None
+    website: str | None = None
+    tier_overall: str | None = None
+
+
+class OpportunityDetail(OpportunityRead):
+    """GET /opportunities/{id}: the list item plus where it was found and who offers it."""
+
+    sources: list[OpportunitySourceBrief] = []
+    university: OpportunityUniversityBrief | None = None
+
+
+class SimilarOpportunity(OpportunityRead):
+    similarity: Annotated[float, Field(ge=0, le=1)]
 
 
 class ChangeRead(ReadSchema):

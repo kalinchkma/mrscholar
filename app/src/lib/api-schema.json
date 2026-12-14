@@ -2070,6 +2070,53 @@
         "title": "ManualPaper",
         "type": "object"
       },
+      "MatchRead": {
+        "properties": {
+          "reasons": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MatchReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "score": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "score"
+        ],
+        "title": "MatchRead",
+        "type": "object"
+      },
+      "MatchReason": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ok"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "MatchReason",
+        "type": "object"
+      },
       "MembershipPatch": {
         "additionalProperties": false,
         "properties": {
@@ -2104,6 +2151,355 @@
           }
         },
         "title": "MembershipPatch",
+        "type": "object"
+      },
+      "OpportunityDetail": {
+        "additionalProperties": false,
+        "description": "GET /opportunities/{id}: the list item plus where it was found and who offers it.",
+        "properties": {
+          "amount_currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Currency"
+          },
+          "amount_text": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Text"
+          },
+          "amount_value": {
+            "anyOf": [
+              {
+                "maximum": 1000000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Value"
+          },
+          "app_fee_amount": {
+            "anyOf": [
+              {
+                "maximum": 1000000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Fee Amount"
+          },
+          "app_fee_currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Fee Currency"
+          },
+          "apply_url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apply Url"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "deadlines": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DeadlineRead"
+            },
+            "title": "Deadlines",
+            "type": "array"
+          },
+          "degree_levels": {
+            "default": [],
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Degree Levels",
+            "type": "array"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "documents": {
+            "default": [],
+            "items": {},
+            "maxItems": 500,
+            "title": "Documents",
+            "type": "array"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "eligibility": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Eligibility",
+            "type": "object"
+          },
+          "english_tests": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "English Tests",
+            "type": "object"
+          },
+          "extracted_evidence": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Extracted Evidence",
+            "type": "object"
+          },
+          "fee_waiver": {
+            "default": false,
+            "title": "Fee Waiver",
+            "type": "boolean"
+          },
+          "fee_waiver_text": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee Waiver Text"
+          },
+          "fields": {
+            "default": [],
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Fields",
+            "type": "array"
+          },
+          "first_seen": {
+            "format": "date-time",
+            "title": "First Seen",
+            "type": "string"
+          },
+          "funding_type": {
+            "$ref": "#/components/schemas/FundingType",
+            "default": "unknown"
+          },
+          "how_to_apply": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "How To Apply"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "intake": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intake"
+          },
+          "last_checked": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "official_url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Official Url"
+          },
+          "source_ids": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Source Ids",
+            "type": "array"
+          },
+          "sources": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OpportunitySourceBrief"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OpportunityStatus",
+            "default": "active"
+          },
+          "title": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/OpportunityType"
+          },
+          "university": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpportunityUniversityBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "university_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "University Id"
+          },
+          "university_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "University Name"
+          },
+          "university_tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "University Tier"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/Verification",
+            "default": "auto"
+          }
+        },
+        "required": [
+          "title",
+          "type",
+          "id",
+          "first_seen"
+        ],
+        "title": "OpportunityDetail",
         "type": "object"
       },
       "OpportunityFacets": {
@@ -2228,6 +2624,19 @@
             ],
             "title": "App Fee Currency"
           },
+          "apply_url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apply Url"
+          },
           "country": {
             "anyOf": [
               {
@@ -2297,6 +2706,19 @@
               }
             ],
             "title": "Documents"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
           },
           "eligibility": {
             "anyOf": [
@@ -2383,6 +2805,18 @@
                 "type": "null"
               }
             ]
+          },
+          "how_to_apply": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "How To Apply"
           },
           "intake": {
             "anyOf": [
@@ -2561,6 +2995,19 @@
             ],
             "title": "App Fee Currency"
           },
+          "apply_url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apply Url"
+          },
           "country": {
             "anyOf": [
               {
@@ -2611,6 +3058,19 @@
             "maxItems": 500,
             "title": "Documents",
             "type": "array"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
           },
           "eligibility": {
             "additionalProperties": true,
@@ -2667,6 +3127,18 @@
             "$ref": "#/components/schemas/FundingType",
             "default": "unknown"
           },
+          "how_to_apply": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "How To Apply"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -2695,6 +3167,16 @@
               }
             ],
             "title": "Last Checked"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "official_url": {
             "anyOf": [
@@ -2777,6 +3259,70 @@
         "title": "OpportunityRead",
         "type": "object"
       },
+      "OpportunitySourceBrief": {
+        "properties": {
+          "found_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found Url"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_checked": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked"
+          },
+          "last_success": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url"
+        ],
+        "title": "OpportunitySourceBrief",
+        "type": "object"
+      },
       "OpportunityStatus": {
         "enum": [
           "active",
@@ -2800,6 +3346,68 @@
         ],
         "title": "OpportunityType",
         "type": "string"
+      },
+      "OpportunityUniversityBrief": {
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "tier_overall": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier Overall"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "OpportunityUniversityBrief",
+        "type": "object"
       },
       "OpportunityWrite": {
         "additionalProperties": false,
@@ -2868,6 +3476,19 @@
             ],
             "title": "App Fee Currency"
           },
+          "apply_url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apply Url"
+          },
           "country": {
             "anyOf": [
               {
@@ -2920,6 +3541,19 @@
             "title": "Documents",
             "type": "array"
           },
+          "duration": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
           "eligibility": {
             "additionalProperties": true,
             "default": {},
@@ -2969,6 +3603,18 @@
           "funding_type": {
             "$ref": "#/components/schemas/FundingType",
             "default": "unknown"
+          },
+          "how_to_apply": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "How To Apply"
           },
           "intake": {
             "anyOf": [
@@ -5958,6 +6604,343 @@
           }
         },
         "title": "SimilarIn",
+        "type": "object"
+      },
+      "SimilarOpportunity": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Currency"
+          },
+          "amount_text": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Text"
+          },
+          "amount_value": {
+            "anyOf": [
+              {
+                "maximum": 1000000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Value"
+          },
+          "app_fee_amount": {
+            "anyOf": [
+              {
+                "maximum": 1000000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Fee Amount"
+          },
+          "app_fee_currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Fee Currency"
+          },
+          "apply_url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apply Url"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "deadlines": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DeadlineRead"
+            },
+            "title": "Deadlines",
+            "type": "array"
+          },
+          "degree_levels": {
+            "default": [],
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Degree Levels",
+            "type": "array"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "documents": {
+            "default": [],
+            "items": {},
+            "maxItems": 500,
+            "title": "Documents",
+            "type": "array"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "eligibility": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Eligibility",
+            "type": "object"
+          },
+          "english_tests": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "English Tests",
+            "type": "object"
+          },
+          "extracted_evidence": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Extracted Evidence",
+            "type": "object"
+          },
+          "fee_waiver": {
+            "default": false,
+            "title": "Fee Waiver",
+            "type": "boolean"
+          },
+          "fee_waiver_text": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee Waiver Text"
+          },
+          "fields": {
+            "default": [],
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Fields",
+            "type": "array"
+          },
+          "first_seen": {
+            "format": "date-time",
+            "title": "First Seen",
+            "type": "string"
+          },
+          "funding_type": {
+            "$ref": "#/components/schemas/FundingType",
+            "default": "unknown"
+          },
+          "how_to_apply": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "How To Apply"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "intake": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intake"
+          },
+          "last_checked": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "official_url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Official Url"
+          },
+          "similarity": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Similarity",
+            "type": "number"
+          },
+          "source_ids": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Source Ids",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OpportunityStatus",
+            "default": "active"
+          },
+          "title": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/OpportunityType"
+          },
+          "university_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "University Id"
+          },
+          "university_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "University Name"
+          },
+          "university_tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "University Tier"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/Verification",
+            "default": "auto"
+          }
+        },
+        "required": [
+          "title",
+          "type",
+          "id",
+          "first_seen",
+          "similarity"
+        ],
+        "title": "SimilarOpportunity",
         "type": "object"
       },
       "SimilarityCheckIn": {
@@ -9053,7 +10036,7 @@
             "required": false,
             "schema": {
               "default": "newest",
-              "pattern": "^(deadline|newest)$",
+              "pattern": "^(deadline|newest|match)$",
               "title": "Sort",
               "type": "string"
             }
@@ -10770,7 +11753,7 @@
             "required": false,
             "schema": {
               "default": "newest",
-              "pattern": "^(deadline|newest)$",
+              "pattern": "^(deadline|newest|match)$",
               "title": "Sort",
               "type": "string"
             }
@@ -11307,7 +12290,7 @@
             "required": false,
             "schema": {
               "default": "newest",
-              "pattern": "^(deadline|newest)$",
+              "pattern": "^(deadline|newest|match)$",
               "title": "Sort",
               "type": "string"
             }
@@ -11805,7 +12788,7 @@
             "required": false,
             "schema": {
               "default": "newest",
-              "pattern": "^(deadline|newest)$",
+              "pattern": "^(deadline|newest|match)$",
               "title": "Sort",
               "type": "string"
             }
@@ -12112,7 +13095,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OpportunityRead"
+                  "$ref": "#/components/schemas/OpportunityDetail"
                 }
               }
             },
@@ -12246,6 +13229,124 @@
           }
         },
         "summary": "Opportunity Changes",
+        "tags": [
+          "opportunities"
+        ]
+      }
+    },
+    "/opportunities/{item_id}/professors": {
+      "get": {
+        "description": "Professors at the opportunity's university whose topics overlap its fields and title.",
+        "operationId": "opportunity_professors_opportunities__item_id__professors_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 6,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProfessorRead"
+                  },
+                  "title": "Response Opportunity Professors Opportunities  Item Id  Professors Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Opportunity Professors",
+        "tags": [
+          "opportunities"
+        ]
+      }
+    },
+    "/opportunities/{item_id}/similar": {
+      "get": {
+        "description": "Other active, not expired opportunities that look like this one, most similar first.",
+        "operationId": "similar_opportunities_opportunities__item_id__similar_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 6,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SimilarOpportunity"
+                  },
+                  "title": "Response Similar Opportunities Opportunities  Item Id  Similar Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Similar Opportunities",
         "tags": [
           "opportunities"
         ]

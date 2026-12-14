@@ -11,6 +11,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Badge, Button, Empty, ErrorBox, Loading } from "../components/ui";
 import { MetaItem, SectionCard } from "./parts";
 import { Card } from "../components/ui";
+import { FundingSection, HowToApplySection, MatchSection, SourceSection, TimelineSection } from "./opportunities/DetailSections";
 
 const StageGuide = lazy(() => import("../components/StageGuide"));
 
@@ -97,6 +98,12 @@ export function OpportunityDetail({ id, onBack, onTracker }: { id: number; onBac
             <dd>{o.degree_levels.length ? o.degree_levels.join(", ") : "-"}</dd>
           </dl>
         </SectionCard>
+
+        <FundingSection o={o} />
+        <TimelineSection o={o} />
+        <HowToApplySection o={o} />
+        <MatchSection o={o} />
+        <SourceSection o={o} />
 
         <SectionCard title="Fee and waiver" icon={Receipt}>
           <p>{feeText(o)}</p>

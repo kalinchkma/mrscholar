@@ -10,6 +10,7 @@ import os
 import re
 from typing import Any
 
+from .. import extract
 from .. import normalize as nz
 from ..candidate import MAX_CANDIDATES_PER_SOURCE, Candidate, Deadline, ParseError
 from .common import as_dict, as_list, fmt_amount, iso_date, load_json, money, plain_text, text_of
@@ -81,7 +82,10 @@ def _candidates(rows: list[Any], today: dt.date) -> list[Candidate]:
             degree_levels=nz.degree_levels(text),
             funding_type=nz.funding_type(text),
             amount_text=amount,
+            amount_value=ceiling,
+            amount_currency="USD" if ceiling else None,
         )
+        extract.enrich_candidate(cand, text)
         close = iso_date(summary.get("close_date"))
         if close and close >= today:
             cand.deadlines.append(Deadline(close))

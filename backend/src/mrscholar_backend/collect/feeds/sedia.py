@@ -12,6 +12,7 @@ import re
 from typing import Any
 from urllib.parse import urlencode
 
+from .. import extract
 from .. import normalize as nz
 from ..candidate import Candidate, Deadline, ParseError, safe_http_url
 from .common import as_dict, as_list, fmt_amount, iso_date, load_json, money, plain_text, text_of
@@ -59,20 +60,26 @@ def _level(text: str) -> str:
     return "scholarship"
 
 
-def _budget(meta: dict[str, Any], default_currency: str = "EUR") -> str | None:
+def _budget_value(meta: dict[str, Any]) -> float:
+    """The largest per-grant contribution in the call's budget overview (0 when none)."""
     raw = text_of(meta.get("budgetOverview"))
     if not raw:
-        return None
+        return 0.0
     try:
         data = json.loads(raw)
     except (ValueError, RecursionError):
-        return None
+        return 0.0
     best = 0.0
     for actions in as_dict(as_dict(data).get("budgetTopicActionMap")).values():
         for action in as_list(actions)[:50]:
             value = money(as_dict(action).get("maxContribution"))
             if value and value > best:
                 best = value
+    return best
+
+
+def _budget(meta: dict[str, Any], default_currency: str = "EUR") -> str | None:
+    best = _budget_value(meta)
     return f"up to {fmt_amount(best, default_currency)} per grant" if best else None
 
 
@@ -111,6 +118,7 @@ def _candidates(results: list[Any], today: dt.date) -> list[Candidate]:
         deadlines = _deadlines(meta, today)
         if not deadlines and meta.get("deadlineDate"):
             continue  # every deadline is in the past
+        budget = _budget_value(meta)
         description = plain_text(text_of(meta.get("descriptionByte")))
         call = text_of(meta.get("callTitle"), 300)
         text = f"{title}. {call or ''} {description or ''}"
@@ -120,11 +128,14 @@ def _candidates(results: list[Any], today: dt.date) -> list[Candidate]:
             type=_level(f"{title} {call or ''} {text_of(meta.get('typesOfAction')) or ''}"),
             country="EU",
             description=description,
-            funding_type="unknown",
+            funding_type="unknown",  # inferred from the call text by extract.enrich_candidate
             amount_text=_budget(meta),
+            amount_value=budget or None,
+            amount_currency="EUR" if budget else None,
             degree_levels=nz.degree_levels(text),
             deadlines=deadlines,
         )
+        extract.enrich_candidate(cand, text)
         ident = text_of(meta.get("identifier"), 100)
         if ident:
             cand.evidence["identifier"] = ident

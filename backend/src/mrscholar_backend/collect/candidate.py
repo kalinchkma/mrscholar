@@ -31,7 +31,15 @@ class Candidate:
     fields: list[str] = field(default_factory=list)
     funding_type: str = "unknown"
     amount_text: str | None = None
+    amount_value: float | None = None
+    amount_currency: str | None = None
     intake: str | None = None
+    eligibility: dict = field(default_factory=dict)
+    english_tests: dict = field(default_factory=dict)
+    documents: list[str] = field(default_factory=list)
+    how_to_apply: str | None = None
+    apply_url: str | None = None
+    duration: str | None = None
     app_fee_amount: float | None = None
     app_fee_currency: str | None = None
     fee_waiver: bool = False
@@ -66,6 +74,54 @@ def safe_http_url(url: str | None) -> str | None:
     return url
 
 
+MAX_HOW_TO_APPLY = 2_000
+ELIGIBILITY_KEYS = (
+    "nationalities",
+    "min_gpa",
+    "degree_required",
+    "age_limit",
+    "work_experience",
+    "notes",
+)
+
+
+def _currency(value: str | None) -> str | None:
+    if not value:
+        return None
+    cur = value.strip().upper()
+    return cur if len(cur) == 3 and cur.isascii() and cur.isalpha() else None
+
+
+def _clamp_eligibility(raw: object) -> dict:
+    """Keep known keys only, as short clean strings (or lists of them)."""
+    if not isinstance(raw, dict):
+        return {}
+    out: dict = {}
+    for key in ELIGIBILITY_KEYS:
+        value = raw.get(key)
+        if isinstance(value, list):
+            items = [x for x in (nz.clean(i, 220) for i in value[:30] if isinstance(i, str)) if x]
+            if items:
+                out[key] = items[:30]
+        elif isinstance(value, str):
+            text = nz.clean(value, 220)
+            if text:
+                out[key] = text
+    return out
+
+
+def _clamp_tests(raw: object) -> dict:
+    if not isinstance(raw, dict):
+        return {}
+    out: dict = {}
+    for name, value in list(raw.items())[:10]:
+        label = nz.clean(name, 30) if isinstance(name, str) else None
+        if label and isinstance(value, (int, float)) and not isinstance(value, bool):
+            if 0 < value < 1000:
+                out[label] = value
+    return out
+
+
 def finalize(c: Candidate) -> Candidate | None:
     """Clamp every field to the schema limits. Returns None when the candidate is unusable."""
     title = nz.clean(c.title, nz.MAX_TITLE)
@@ -77,13 +133,25 @@ def finalize(c: Candidate) -> Candidate | None:
     c.description = nz.clean(c.description, nz.MAX_TEXT)
     c.amount_text = nz.clean(c.amount_text, nz.MAX_SHORT)
     c.intake = nz.clean(c.intake, nz.MAX_SHORT)
+    c.duration = nz.clean(c.duration, nz.MAX_SHORT)
+    c.how_to_apply = nz.clean(c.how_to_apply, MAX_HOW_TO_APPLY)
+    c.apply_url = safe_http_url(c.apply_url)
+    if c.apply_url == c.key:
+        c.apply_url = None
+    c.amount_currency = _currency(c.amount_currency)
+    if c.amount_value is not None and not (0 < c.amount_value < 1e12):
+        c.amount_value = None
+    if c.amount_value is None:
+        c.amount_currency = None
+    c.eligibility = _clamp_eligibility(c.eligibility)
+    c.english_tests = _clamp_tests(c.english_tests)
+    c.documents = [d for d in (nz.clean(x, 100) for x in c.documents[:30]) if d]
+    c.documents = list(dict.fromkeys(c.documents))[:20]
     c.fee_waiver_text = nz.clean(c.fee_waiver_text, nz.MAX_TEXT)
     c.country = nz.country_code(c.country)
     c.degree_levels = list(dict.fromkeys(c.degree_levels))[:20]
     c.fields = [f for f in (nz.clean(x, nz.MAX_SHORT) for x in c.fields) if f][:50]
-    if c.app_fee_currency:
-        cur = c.app_fee_currency.strip().upper()
-        c.app_fee_currency = cur if len(cur) == 3 and cur.isalpha() else None
+    c.app_fee_currency = _currency(c.app_fee_currency)
     if c.app_fee_amount is not None and not (0 <= c.app_fee_amount <= 1e9):
         c.app_fee_amount = None
     c.deadlines = [

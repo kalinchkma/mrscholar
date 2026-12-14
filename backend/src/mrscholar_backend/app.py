@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 from starlette.middleware.base import RequestResponseEndpoint
@@ -21,9 +22,22 @@ from .config import ALLOWED_ORIGINS, Settings
 from .content import load_builtin_content
 from .db import check_db, create_db_engine, init_db
 from .export.maintenance import MaintenanceGate
+from .linking import backfill_university_links
 from .research.pdfstore import sweep_incoming
 
 log = logging.getLogger("mrscholar.app")
+
+
+def _link_universities(engine: Engine) -> None:
+    """One idempotent pass at startup: link opportunities that have no university yet."""
+    try:
+        with Session(engine) as session:
+            linked = backfill_university_links(session)
+            session.commit()
+        if linked:
+            log.info("linked %d opportunities to universities", linked)
+    except Exception:
+        log.warning("could not link opportunities to universities", exc_info=True)
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -33,6 +47,7 @@ def create_app(settings: Settings) -> FastAPI:
     if not os.environ.get("MRSCHOLAR_SKIP_BUILTIN_SOURCES"):  # tests that need an empty table
         with Session(engine) as session:
             ensure_builtin_sources(session)
+    _link_universities(engine)
     take_grants_key()  # move the Grants.gov key out of os.environ, like the other API keys
     expected = settings.token.encode("utf-8")
 

@@ -190,6 +190,9 @@ class Opportunity(SQLModel, table=True):
     fee_waiver: bool = flag(False)
     fee_waiver_text: str | None = txt()
     official_url: str | None = txt()
+    how_to_apply: str | None = txt()
+    apply_url: str | None = txt()
+    duration: str | None = txt()
     status: str = Field(
         default="active",
         sa_column=Column(Text, nullable=False, index=True, server_default=text("'active'")),

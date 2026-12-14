@@ -63,6 +63,27 @@ export interface Opportunity {
   deadlines: Deadline[];
   documents: unknown[];
   eligibility: Record<string, unknown>;
+  english_tests?: Record<string, unknown> | null;
+  extracted_evidence?: Record<string, string> | null;
+  how_to_apply?: string | null;
+  apply_url?: string | null;
+  duration?: string | null;
+  match?: OpportunityMatch | null;
+  sources?: OpportunitySource[];
+}
+
+export interface OpportunityMatch {
+  score: number;
+  reasons: { label: string; ok: boolean | null }[];
+}
+
+export interface OpportunitySource {
+  id: number;
+  name: string;
+  url: string | null;
+  found_url: string | null;
+  last_checked: string | null;
+  last_success: string | null;
 }
 
 export interface Change {

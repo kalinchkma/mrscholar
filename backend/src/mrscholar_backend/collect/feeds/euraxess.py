@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 
 from selectolax.lexbor import LexborHTMLParser
 
+from .. import extract
 from .. import normalize as nz
 from ..candidate import Candidate, Deadline, ParseError, safe_http_url
 from ..fetcher import FetchError
@@ -141,6 +142,7 @@ def parse_job(content: bytes | str, url: str, *, today: dt.date | None = None) -
         funding_type="stipend" if "phd" in positions.lower() else "unknown",
     )
     cand.degree_levels = nz.degree_levels(f"{positions} {title}")
+    extract.enrich_candidate(cand, f"{title}. {description or ''}")
     if deadline:
         cand.deadlines.append(Deadline(deadline))
         cand.evidence["deadline"] = deadline.isoformat()
