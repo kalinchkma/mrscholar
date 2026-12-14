@@ -1,8 +1,27 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 import { apiFetch } from "../../lib/api";
+import { fetchStatus } from "../../lib/automation";
+import {
+  BATCH_KEY,
+  BATCH_MAX,
+  BATCH_MIN,
+  SCOPE_KEY,
+  SCOPE_OPTIONS,
+  isScope,
+  progressPercent,
+  progressText,
+  saveSetting,
+  scheduleNote,
+  validateBatchSize,
+  type DiscoveryProgress,
+  type DiscoveryScope,
+} from "../../lib/discovery";
 
 /** Map the discovery endpoint's status to a message. Exported for tests. */
 export function discoveryMessage(status: number): { ok: boolean; text: string } {
@@ -15,6 +34,50 @@ export function discoveryMessage(status: number): { ok: boolean; text: string } 
 export function DiscoveryCard({ onStarted }: { onStarted: () => void }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
+  const [progress, setProgress] = useState<DiscoveryProgress>();
+  const [batchText, setBatchText] = useState("");
+  const [settingMsg, setSettingMsg] = useState<{ ok: boolean; text: string }>();
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let first = true;
+    const tick = async () => {
+      try {
+        const st = await fetchStatus();
+        if (cancelled) return;
+        setProgress(st.discovery);
+        if (first) setBatchText(String(st.discovery.batch_size));
+        first = false;
+      } catch {
+        /* progress is optional; keep the last value */
+      }
+      if (!cancelled) timer = setTimeout(() => void tick(), 15_000);
+    };
+    void tick();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
+
+  const batchError = batchText === "" && !progress ? null : validateBatchSize(batchText);
+  const scope: DiscoveryScope = progress && isScope(progress.scope) ? progress.scope : "all";
+
+  async function save(key: string, value: string, apply: (p: DiscoveryProgress) => DiscoveryProgress) {
+    setSaving(true);
+    setSettingMsg(undefined);
+    try {
+      await saveSetting(key, value);
+      setProgress((p) => (p ? apply(p) : p));
+      setSettingMsg({ ok: true, text: "Saved." });
+    } catch (e) {
+      setSettingMsg({ ok: false, text: e instanceof Error ? e.message : "The setting could not be saved." });
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function run() {
     setBusy(true);
@@ -43,6 +106,58 @@ export function DiscoveryCard({ onStarted }: { onStarted: () => void }) {
           </Button>
         </CardAction>
       </CardHeader>
+      <div className="space-y-2 px-4">
+        {progress ? (
+          <>
+            <Progress value={progressPercent(progress.universities_checked, progress.universities_total)} aria-label="University pages progress" />
+            <p className="text-sm">{progressText(progress)}</p>
+            <p className="text-xs text-muted">{scheduleNote(progress)}</p>
+          </>
+        ) : (
+          <p className="text-sm text-muted">Loading progress...</p>
+        )}
+      </div>
+      <div className="space-y-3 px-4">
+        <fieldset className="space-y-1" disabled={saving || !progress}>
+          <legend className="mb-1 text-sm font-medium">Which universities to check</legend>
+          {SCOPE_OPTIONS.map((o) => (
+            <label key={o.value} className="flex min-h-9 items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name="discovery-scope"
+                className="size-4 accent-primary"
+                value={o.value}
+                checked={scope === o.value}
+                onChange={() => void save(SCOPE_KEY, o.value, (p) => ({ ...p, scope: o.value }))}
+              />
+              {o.label}
+            </label>
+          ))}
+        </fieldset>
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (validateBatchSize(batchText) === null) void save(BATCH_KEY, String(Number(batchText.trim())), (p) => ({ ...p, batch_size: Number(batchText.trim()) }));
+          }}
+        >
+          <div className="space-y-1">
+            <Label htmlFor="discovery-batch">Universities per run ({BATCH_MIN}-{BATCH_MAX})</Label>
+            <Input
+              id="discovery-batch"
+              className="w-28"
+              inputMode="numeric"
+              value={batchText}
+              onChange={(e) => setBatchText(e.target.value)}
+              aria-invalid={batchError ? true : undefined}
+              aria-describedby={batchError ? "discovery-batch-error" : undefined}
+            />
+          </div>
+          <Button type="submit" variant="outline" disabled={saving || !progress || batchError !== null}>Save</Button>
+        </form>
+        {batchError && <p id="discovery-batch-error" className="text-sm text-danger">{batchError}</p>}
+        {settingMsg && <p role={settingMsg.ok ? "status" : "alert"} className={settingMsg.ok ? "text-sm" : "text-sm text-danger"}>{settingMsg.text}</p>}
+      </div>
       {msg && (
         <p role={msg.ok ? "status" : "alert"} className={msg.ok ? "px-4 text-sm" : "px-4 text-sm text-danger"}>{msg.text}</p>
       )}

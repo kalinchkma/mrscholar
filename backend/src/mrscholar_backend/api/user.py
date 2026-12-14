@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Path
 from sqlmodel import col, select
 
 from .. import schemas as s
+from ..collect.discovery.settings import validate_discovery_setting
 from ..models import (
     Application,
     AppSetting,
@@ -213,6 +214,7 @@ def get_setting(key: KeyPath, session: SessionDep):
 def put_setting(key: KeyPath, body: s.SettingIn, session: SessionDep):
     try:
         s.validate_setting_key(key)
+        validate_discovery_setting(key, body.value)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     row = session.get(AppSetting, key) or AppSetting(key=key, value=body.value)

@@ -103,6 +103,45 @@ DEFAULT_SOURCES: tuple[SourceDef, ...] = (
     SourceDef("manaaki", "Manaaki New Zealand Scholarships",
               "https://www.nzscholarships.govt.nz/",
               "html", "NZ", "manaaki.html", title="Manaaki New Zealand Scholarships"),
+    SourceDef("chevening", "Chevening Scholarships (UK government)",
+              "https://www.chevening.org/scholarships/",
+              "html", "GB", "chevening.html", type="masters", degree_hint=("masters",),
+              title="Chevening Scholarships"),
+    SourceDef("swedish_institute", "Swedish Institute scholarships",
+              "https://si.se/en/apply/scholarships/",
+              "html", "SE", "si.html", degree_hint=("masters",),
+              title="Swedish Institute scholarships"),
+    SourceDef("moe_singapore", "Singapore MOE awards and scholarships",
+              "https://www.moe.gov.sg/financial-matters/awards-scholarships",
+              "html", "SG", "moe_sg.html", title="Singapore MOE awards and scholarships"),
+    SourceDef("astar_scholarships", "A*STAR scholarships (Singapore)",
+              "https://www.a-star.edu.sg/scholarships",
+              "html", "SG", "astar.html", degree_hint=("undergrad", "masters", "phd"),
+              title="A*STAR scholarships"),
+    SourceDef("study_in_taiwan", "Study in Taiwan: scholarships",
+              "https://www.studyintaiwan.org/how-to-apply/scholarship",
+              "html", "TW", "taiwan.html", degree_hint=("undergrad", "masters", "phd"),
+              title="Scholarships for studying in Taiwan"),
+    SourceDef("aga_khan_isp", "Aga Khan Foundation International Scholarship Programme",
+              "https://the.akdn/en/how-we-work/our-agencies/aga-khan-foundation/international-scholarship-programme",
+              "html", "CH", "aga_khan.html", degree_hint=("masters", "phd"),
+              title="Aga Khan Foundation International Scholarship Programme"),
+    SourceDef("gates_cambridge", "Gates Cambridge Scholarship",
+              "https://www.gatescambridge.org/",
+              "html", "GB", "gates.html", degree_hint=("masters", "phd"),
+              title="Gates Cambridge Scholarship"),
+    SourceDef("rhodes", "Rhodes Scholarship (Oxford)",
+              "https://www.rhodeshouse.ox.ac.uk/scholarships/the-rhodes-scholarship/",
+              "html", "GB", "rhodes.html", degree_hint=("masters", "phd"),
+              title="The Rhodes Scholarship"),
+    SourceDef("schwarzman", "Schwarzman Scholars (China)",
+              "https://www.schwarzmanscholars.org/admissions/",
+              "html", "CN", "schwarzman.html", type="masters", degree_hint=("masters",),
+              title="Schwarzman Scholars"),
+    SourceDef("knight_hennessy", "Knight-Hennessy Scholars (Stanford)",
+              "https://knight-hennessy.stanford.edu/",
+              "html", "US", "knight_hennessy.html", degree_hint=("masters", "phd"),
+              title="Knight-Hennessy Scholars"),
 )  # fmt: skip
 
 BY_KEY: dict[str, SourceDef] = {d.key: d for d in DEFAULT_SOURCES}
@@ -135,3 +174,12 @@ def ensure_default_sources(session: Session) -> int:
 
 def definition_for(source: Source) -> SourceDef | None:
     return BY_KEY.get(source.parser_key or "") if source.is_default else None
+
+
+def ensure_builtin_sources(session: Session) -> None:
+    """Add every missing builtin source (pages and feeds). Called at app startup so existing
+    installs get new rows; existing rows, including a user's disabled state, are never changed."""
+    from .feeds.registry import ensure_feed_sources
+
+    ensure_default_sources(session)
+    ensure_feed_sources(session)

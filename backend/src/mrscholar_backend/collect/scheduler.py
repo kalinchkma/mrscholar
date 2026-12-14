@@ -55,9 +55,13 @@ def _catch_up(engine: Engine, fetcher_factory: Callable[[], Fetcher]) -> None:
 # Delays differ so the jobs never start together; each runs at most one instance at a time.
 DAY = timedelta(days=1)
 WEEK = timedelta(days=7)
+CRAWL_PERIOD = timedelta(minutes=30)
+# Jobs that work through a queue in small steps: the 'ran recently' guard does not apply.
+BATCH_JOBS = {"universities-crawl"}
 AUTOMATION_JOBS = {
     "feeds-daily": ("feeds", DAY, 10),
-    "universities-weekly": ("university_pages", WEEK, 25),
+    # Small batches of the university crawl queue; each university is rechecked every 30 days.
+    "universities-crawl": ("university_pages", CRAWL_PERIOD, 25),
     "professors-daily": ("professors", DAY, 40),
     "trends-weekly": ("trends", WEEK, 55),
 }
@@ -85,7 +89,7 @@ def _guarded(job_id: str, engine: Engine, work: Callable[[], Awaitable[object]])
     api_kind = JOB_KINDS[job_id]
     claimed = False
     try:
-        if _recently_ran(engine, kind, period):
+        if job_id not in BATCH_JOBS and _recently_ran(engine, kind, period):
             log.info("job %s skipped: ran recently", job_id)
             return
         claimed = try_mark_running(api_kind)
@@ -138,7 +142,7 @@ async def _job_feeds(engine: Engine) -> None:
 async def _job_universities(engine: Engine) -> None:
     from .discovery import run_university_discovery
 
-    await run_university_discovery(engine, None, 10)
+    await run_university_discovery(engine, None)
 
 
 async def _job_professors(engine: Engine, data_dir: Path) -> None:
@@ -171,7 +175,7 @@ async def _job_trends(engine: Engine, data_dir: Path) -> None:
 def _add_automation_jobs(scheduler: BackgroundScheduler, engine: Engine, data_dir: Path) -> None:
     work: dict[str, Callable[[], Awaitable[object]]] = {
         "feeds-daily": lambda: _job_feeds(engine),
-        "universities-weekly": lambda: _job_universities(engine),
+        "universities-crawl": lambda: _job_universities(engine),
         "professors-daily": lambda: _job_professors(engine, data_dir),
         "trends-weekly": lambda: _job_trends(engine, data_dir),
     }

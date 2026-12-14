@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from sqlmodel import Session, select
 
 from ...models import Source, utcnow
-from . import euraxess, grants_gov, sedia
+from . import euraxess, grants_gov, scholars4dev, sedia
 
 KIND = "feeds"
 
@@ -18,9 +18,10 @@ class FeedDef:
     name: str
     url: str  # unique per source; not fetched with GET by run_feeds
     country: str
-    category: str  # funding_api | job_board
+    category: str  # funding_api | job_board | other
     needs_key: bool = False
     min_interval: float = 1.0  # seconds between requests to the host
+    enabled: bool = True  # initial state of a new row; a user's choice is never overwritten
 
 
 FEED_SOURCES: tuple[FeedDef, ...] = (
@@ -29,7 +30,9 @@ FEED_SOURCES: tuple[FeedDef, ...] = (
     FeedDef("feed_grants_gov", "Grants.gov opportunities (US)", grants_gov.API_URL, "US",
             "funding_api", needs_key=True),
     FeedDef("feed_euraxess", "EURAXESS research jobs", euraxess.BASE + "/jobs/search", "EU",
-            "job_board", min_interval=3.0),
+            "job_board", min_interval=3.0, enabled=False),  # answers 403 to automated clients
+    FeedDef("feed_scholars4dev", "Scholars4Dev scholarship feed (title, link, date)",
+            scholars4dev.FEED_URL, "", "other"),
 )  # fmt: skip
 
 BY_KEY: dict[str, FeedDef] = {d.key: d for d in FEED_SOURCES}
@@ -45,7 +48,8 @@ def ensure_feed_sources(session: Session) -> dict[str, Source]:
                     name=d.name,
                     url=d.url,
                     kind="api",
-                    country=d.country,
+                    country=d.country or None,
+                    enabled=d.enabled,
                     parser_key=d.key,
                     is_default=True,
                     category=d.category,

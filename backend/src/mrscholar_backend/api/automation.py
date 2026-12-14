@@ -37,10 +37,19 @@ class Counts(BaseModel):
     trend_topics: int
 
 
+class DiscoveryProgress(BaseModel):
+    scope: str
+    batch_size: int
+    universities_total: int
+    universities_checked: int
+    pages_found: int
+
+
 class StatusOut(BaseModel):
     kinds: dict[str, KindStatus]
     counts: Counts
     running: list[str]
+    discovery: DiscoveryProgress
 
 
 @router.post("/bootstrap", response_model=BootstrapOut, status_code=202)

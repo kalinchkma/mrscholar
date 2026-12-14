@@ -13,7 +13,7 @@ from ...models import DiscoveryRun, OpportunitySource, Source, utcnow
 from ..candidate import Candidate, ParseError, finalize
 from ..fetcher import FetchError
 from ..store import upsert_candidates
-from . import euraxess, grants_gov, sedia
+from . import euraxess, grants_gov, scholars4dev, sedia
 from .http import FeedHttp
 from .registry import BY_KEY, FEED_SOURCES, KIND, ensure_feed_sources
 
@@ -50,6 +50,8 @@ def _fetch(
         return sedia.fetch_all(http)
     if key == "feed_grants_gov":
         return grants_gov.fetch_all(http, api_key)
+    if key == "feed_scholars4dev":
+        return scholars4dev.fetch_all(http)
     known = set(
         session.exec(
             select(OpportunitySource.found_url).where(col(OpportunitySource.source_id) == source.id)
@@ -125,7 +127,8 @@ async def run_feeds(
 ) -> FeedsResult:
     """Run the feed connectors one after the other; one DiscoveryRun(kind="feeds") per connector.
 
-    ``only`` limits the run to connector keys (feed_sedia, feed_grants_gov, feed_euraxess);
+    ``only`` limits the run to connector keys (feed_sedia, feed_grants_gov, feed_euraxess,
+    feed_scholars4dev);
     unknown keys are ignored. A connector without its key (Grants.gov) or whose source row is
     disabled is skipped with status "skipped". A failing connector never stops the others and
     nothing is raised for source errors. Returns status "busy" (and does nothing) when another

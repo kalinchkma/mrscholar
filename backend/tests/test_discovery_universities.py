@@ -341,3 +341,161 @@ def test_discover_university_handles_junk_html(engine):
     with Session(engine) as s, factory(site(pages))() as f:
         res = discover_university(s, s.get(University, uid), f)
     assert res.added == 0
+
+
+# ------------------------------------------------------------- crawl queue (all universities)
+
+
+def _set(engine, key, value):
+    from mrscholar_backend.models import AppSetting
+
+    with Session(engine) as s:
+        s.add(AppSetting(key=key, value=value))
+        s.commit()
+
+
+def _targets(engine, ids):
+    with Session(engine) as s:
+        return [int(s.get(DiscoveryRun, i).target.split(":")[1]) for i in ids]
+
+
+def _many(engine, n, country="GB"):
+    out = []
+    for k in range(n):
+        with Session(engine) as s:
+            u = University(name=f"U{k}", website=f"https://u{k}.example.ac.uk", country=country)
+            s.add(u)
+            s.commit()
+            out.append(u.id)
+    return out
+
+
+def test_default_scope_walks_whole_list_in_priority_order(engine):
+    from mrscholar_backend.models import InterestProfile
+
+    ids = _many(engine, 4)
+    with Session(engine) as s:
+        extra = University(name="DE", website="https://de.example.de", country="DE")
+        s.add(extra)
+        s.add(InterestProfile(name="p", countries=["DE"], active=True))
+        s.commit()
+        de = extra.id
+    _set(engine, "target_university_ids", f"[{ids[2]}]")
+    _set(engine, "discovery_batch_size", "2")
+    seen_hosts: list = []
+    order: list[int] = []
+    for _ in range(4):
+        order += _targets(engine, run(engine, site({}, seen_hosts)))
+    # target, then interest country, then the rest by id; each exactly once
+    assert order == [ids[2], de, ids[0], ids[1], ids[3]]
+    assert run(engine, site({})) == []  # everything is recent now
+
+
+def test_recently_checked_skipped_until_recheck_interval(engine):
+    from datetime import timedelta
+
+    a, b = _many(engine, 2)
+    first = run(engine, site({}), limit=1)
+    assert _targets(engine, first) == [a]
+    assert _targets(engine, run(engine, site({}), limit=5)) == [b]
+    assert run(engine, site({})) == []
+    with Session(engine) as s:
+        for r in s.exec(select(DiscoveryRun)):
+            r.started_at -= timedelta(days=31)
+            s.add(r)
+        s.commit()
+    assert sorted(_targets(engine, run(engine, site({}), limit=5))) == [a, b]
+
+
+def test_failed_sites_retry_after_a_week(engine):
+    from datetime import timedelta
+
+    (a,) = _many(engine, 1)
+    assert run(engine, site({}))  # unreachable -> failed run
+    with Session(engine) as s:
+        r = s.exec(select(DiscoveryRun)).one()
+        assert r.status == "failed"
+        r.started_at -= timedelta(days=8)
+        s.add(r)
+        s.commit()
+    assert _targets(engine, run(engine, site({}))) == [a]
+
+
+def test_scope_targets_only_and_off(engine):
+    from mrscholar_backend.models import AppSetting
+
+    ids = _many(engine, 3)
+    _set(engine, "target_university_ids", f"[{ids[1]}]")
+    _set(engine, "discovery_scope", "targets")
+    assert _targets(engine, run(engine, site({}))) == [ids[1]]
+    assert run(engine, site({})) == []  # nothing else is walked
+    with Session(engine) as s:
+        row = s.get(AppSetting, "discovery_scope")
+        row.value = "off"
+        s.add(row)
+        s.commit()
+    seen: list = []
+    assert run(engine, site({}, seen)) == []
+    assert seen == []
+
+
+def test_off_scope_fetches_nothing_and_skips_websiteless(engine):
+    _many(engine, 2)
+    add_uni(engine, website=None, name="NoSite")
+    _set(engine, "discovery_scope", "off")
+    seen: list = []
+    assert run(engine, site({}, seen)) == []
+    assert seen == []
+
+
+def test_batch_size_setting_and_websiteless_excluded(engine):
+    _many(engine, 5)
+    add_uni(engine, website=" ", name="Blank")
+    _set(engine, "discovery_batch_size", "3")
+    assert len(run(engine, site({}))) == 3
+    assert len(run(engine, site({}))) == 2
+
+
+def test_redirect_off_domain_never_fetched_during_queue(engine):
+    _many(engine, 1)
+    seen: list = []
+
+    def handler(req):
+        seen.append(req.headers["host"])
+        if req.headers["host"].startswith("u0."):
+            return httpx.Response(302, headers={"location": "https://evil.example.org/x"})
+        return httpx.Response(200, text="x")
+
+    run(engine, handler)
+    assert "evil.example.org" not in seen
+
+
+def test_found_university_page_is_collected(engine):
+    from mrscholar_backend.collect.engine import _select_sources
+    from mrscholar_backend.models import utcnow
+
+    add_uni(engine)
+    run(engine, site(GOOD))
+    with Session(engine) as s:
+        auto = {r.id for r in s.exec(select(Source)) if r.origin == "auto"}
+        assert auto
+        picked = {r.id for r in _select_sources(s, None, False, utcnow())}
+    assert auto <= picked
+
+
+def test_progress_in_status(engine):
+    from mrscholar_backend.collect.automation import automation_status
+
+    _many(engine, 3)
+    add_uni(engine, website=None, name="NoSite")
+    st = automation_status(engine)["discovery"]
+    assert st == {
+        "scope": "all",
+        "batch_size": 15,
+        "universities_total": 3,
+        "universities_checked": 0,
+        "pages_found": 0,
+    }
+    run(engine, site({}), limit=2)
+    st = automation_status(engine)["discovery"]
+    assert st["universities_checked"] == 2 and st["universities_total"] == 3

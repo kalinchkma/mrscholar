@@ -4,18 +4,20 @@ import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, col, select
+from sqlmodel import Session, col, func, select
 
 from ...models import Application, DiscoveryRun, Opportunity, Source, University, utcnow
 from ..fetcher import Fetcher, FetchError, FetchResult
 from ..guard import BlockedUrl
 from .scoring import COMMON_PATHS, THRESHOLD, rank_urls, score_page
+from .settings import RECHECK_DAYS, RETRY_FAILED_DAYS, get_batch_size, get_scope
 from .sitemap import MAX_URLS, SitemapError, clean_url, parse_sitemap, sitemaps_from_robots
-from .targets import effective_target_ids
+from .targets import _country_spellings, effective_target_ids, profile_countries
 
 log = logging.getLogger("mrscholar.discovery")
 
@@ -198,21 +200,21 @@ def _row_for(session: Session, url: str) -> Source | None:
     return session.exec(select(Source).where(Source.url == url)).first()
 
 
-# ---------------------------------------------------------------------- targets
+# ---------------------------------------------------------------------- queue
 
 
-def select_targets(
-    session: Session, university_ids: list[int] | None = None, limit: int = DEFAULT_LIMIT
-) -> list[int]:
-    """University ids to process: explicit ids, else the effective targets (stored or
-    auto-suggested), then the applied-to ones, then the rest."""
-    limit = max(1, min(limit, 500))
-    if university_ids is not None:
-        have = set(
-            session.exec(select(University.id).where(col(University.id).in_(university_ids)))
-        )
-        return [i for i in dict.fromkeys(university_ids) if i in have][:limit]
+def _usable_universities(session: Session) -> list[tuple[int, str | None]]:
+    """(id, country) of enabled universities with a usable website, in seed order."""
+    rows = session.exec(
+        select(University.id, University.website, University.country)
+        .where(col(University.enabled).is_(True))
+        .order_by(col(University.id))
+    ).all()
+    return [(i, c) for i, w, c in rows if i is not None and site_host(w)]
 
+
+def _priority_ids(session: Session) -> list[int]:
+    """The user's own universities: stored targets, applied-to ones, else suggestions."""
     target_ids, auto = effective_target_ids(session)
     ordered = [] if auto else list(target_ids)
     applied = session.exec(
@@ -224,30 +226,102 @@ def select_targets(
     ordered += [i for i in applied if i is not None]
     if auto:
         ordered += target_ids
-    candidates = session.exec(
-        select(University.id, University.website)
-        .where(col(University.enabled).is_(True))
-        .order_by(col(University.id))
-    ).all()
-    usable = {i for i, w in candidates if site_host(w)}
-    last = _last_run_times(session)
-    rest = sorted((i for i in usable), key=lambda i: (last.get(i) is not None, last.get(i), i))
-    # Targets that were never discovered, or discovered longest ago, still come first.
-    out = [i for i in dict.fromkeys(ordered) if i in usable]
-    out += [i for i in rest if i not in set(out)]
-    return out[:limit]
+    return list(dict.fromkeys(ordered))
 
 
-def _last_run_times(session: Session) -> dict:
-    last: dict = {}
-    for target, started in session.exec(
-        select(DiscoveryRun.target, DiscoveryRun.started_at).where(DiscoveryRun.kind == KIND)
-    ):
-        if target and target.startswith("university:") and target[11:].isdigit():
+def select_targets(
+    session: Session,
+    university_ids: list[int] | None = None,
+    limit: int = DEFAULT_LIMIT,
+    *,
+    scope: str | None = None,
+    now: datetime | None = None,
+) -> list[int]:
+    """University ids to process now.
+
+    Explicit ids are returned as given (unknown ones dropped). Otherwise the crawl queue:
+    targets first, then universities in the interest countries, then the rest, skipping
+    those checked within the recheck interval. ``scope`` "targets" keeps only the first
+    group, "off" returns nothing; None reads the discovery_scope setting.
+    """
+    limit = max(1, min(limit, 500))
+    if university_ids is not None:
+        have = set(
+            session.exec(select(University.id).where(col(University.id).in_(university_ids)))
+        )
+        return [i for i in dict.fromkeys(university_ids) if i in have][:limit]
+
+    scope = scope or get_scope(session)
+    if scope == "off":
+        return []
+    now = now or utcnow()
+    usable = _usable_universities(session)
+    usable_ids = {i for i, _ in usable}
+    groups = [[i for i in _priority_ids(session) if i in usable_ids]]
+    if scope == "all":
+        wanted = _country_spellings(profile_countries(session))
+        if wanted:
+            groups.append([i for i, c in usable if c in wanted])
+        groups.append([i for i, _ in usable])
+    last = _last_checks(session)
+    out: list[int] = []
+    seen: set[int] = set()
+    for group in groups:
+        for i in group:
+            if i in seen:
+                continue
+            seen.add(i)
+            if not _is_due(last.get(i), now):
+                continue
+            out.append(i)
+            if len(out) >= limit:
+                return out
+    return out
+
+
+def _is_due(entry: tuple[datetime, bool] | None, now: datetime) -> bool:
+    if entry is None:
+        return True
+    started, failed = entry
+    days = RETRY_FAILED_DAYS if failed else RECHECK_DAYS
+    return started + timedelta(days=days) <= now
+
+
+def _last_checks(session: Session) -> dict[int, tuple[datetime, bool]]:
+    """university id -> (start of its latest discovery run, whether that run failed)."""
+    last: dict[int, tuple[datetime, bool]] = {}
+    rows = session.exec(
+        select(DiscoveryRun.target, DiscoveryRun.started_at, DiscoveryRun.status).where(
+            DiscoveryRun.kind == KIND, col(DiscoveryRun.target).startswith("university:")
+        )
+    )
+    for target, started, status in rows:
+        if target and target[11:].isdigit():
             uid = int(target[11:])
-            if last.get(uid) is None or started > last[uid]:
-                last[uid] = started
+            cur = last.get(uid)
+            if cur is None or started > cur[0]:
+                last[uid] = (started, status == "failed")
     return last
+
+
+def discovery_progress(session: Session) -> dict:
+    """Crawl progress for the status API: scope, batch size and how far the list has got."""
+    usable_ids = {i for i, _ in _usable_universities(session)}
+    now = utcnow()
+    last = _last_checks(session)
+    checked = sum(1 for i in usable_ids if i in last and not _is_due(last[i], now))
+    pages = session.exec(
+        select(func.count())
+        .select_from(Source)
+        .where(col(Source.category) == "university_page", col(Source.origin) == "auto")
+    ).one()
+    return {
+        "scope": get_scope(session),
+        "batch_size": get_batch_size(session),
+        "universities_total": len(usable_ids),
+        "universities_checked": checked,
+        "pages_found": int(pages),
+    }
 
 
 # ------------------------------------------------------------------------- run
@@ -256,12 +330,14 @@ def _last_run_times(session: Session) -> dict:
 def _run_sync(
     engine: Engine,
     university_ids: list[int] | None,
-    limit: int,
+    limit: int | None,
     fetcher_factory: Callable[[], Fetcher],
     threshold: float,
     max_candidates: int,
 ) -> list[int]:
     with Session(engine) as session:
+        if limit is None:
+            limit = get_batch_size(session) if university_ids is None else DEFAULT_LIMIT
         targets = select_targets(session, university_ids, limit)
     run_ids: list[int] = []
     if not targets:
@@ -318,7 +394,7 @@ def _run_one(
 async def run_university_discovery(
     engine: Engine,
     university_ids: list[int] | None = None,
-    limit: int = DEFAULT_LIMIT,
+    limit: int | None = None,
     *,
     fetcher_factory: Callable[[], Fetcher] = Fetcher,
     threshold: float = THRESHOLD,
@@ -326,8 +402,8 @@ async def run_university_discovery(
 ) -> list[int]:
     """Discover pages for up to ``limit`` universities; returns the DiscoveryRun ids.
 
-    ``university_ids=None`` means the user's target universities first, then the others
-    (never-checked / least recently checked first). The blocking work runs in a thread.
+    ``university_ids=None`` takes the next batch of the crawl queue (see ``select_targets``;
+    ``limit`` defaults to the discovery_batch_size setting). The blocking work runs in a thread.
     """
     return await asyncio.to_thread(
         _run_sync, engine, university_ids, limit, fetcher_factory, threshold, max_candidates

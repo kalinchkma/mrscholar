@@ -26,6 +26,7 @@ from ..models import (
     Source,
     TrendTopic,
 )
+from .discovery.universities import discovery_progress
 
 log = logging.getLogger("mrscholar.automation")
 
@@ -43,7 +44,7 @@ KINDS: dict[str, str] = {
 # Scheduler job id -> API kind.
 JOB_KINDS = {
     "feeds-daily": "feeds",
-    "universities-weekly": "universities",
+    "universities-crawl": "universities",
     "professors-daily": "professors",
     "trends-weekly": "trends",
 }
@@ -299,4 +300,5 @@ def automation_status(engine: Engine) -> dict:
             "professors": _count(session, Professor),
             "trend_topics": _count(session, TrendTopic),
         }
-    return {"kinds": kinds, "counts": counts, "running": running}
+        discovery = discovery_progress(session)
+    return {"kinds": kinds, "counts": counts, "running": running, "discovery": discovery}

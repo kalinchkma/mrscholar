@@ -19,6 +19,8 @@ import {
   type AutomationStatus,
   type StatusTone,
 } from "../../lib/automation";
+import { progressPercent, progressText, scheduleNote } from "../../lib/discovery";
+import { Progress } from "@/components/ui/progress";
 
 const ICONS: Record<AutomationKind, LucideIcon> = { feeds: Rss, universities: GraduationCap, professors: BookOpen, trends: TrendingUp };
 const TONE_VARIANT = { plain: "secondary", good: "success", warn: "warning", bad: "danger", gold: "goldSoft" } as const satisfies Record<StatusTone, string>;
@@ -139,6 +141,13 @@ export function AutomationCard() {
                       <p className="font-medium">{KIND_LABELS[k].title}</p>
                       <p className="text-xs text-muted">{KIND_LABELS[k].hint}</p>
                       {problem && <p className="mt-1 text-sm text-fg">{problem}</p>}
+                      {k === "universities" && status.discovery && (
+                        <div className="mt-2 space-y-1">
+                          <Progress value={progressPercent(status.discovery.universities_checked, status.discovery.universities_total)} aria-label="University pages progress" />
+                          <p className="text-xs text-fg">{progressText(status.discovery)}</p>
+                          <p className="text-xs text-muted">{scheduleNote(status.discovery)} (change on the Sources screen)</p>
+                        </div>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
                       <ShBadge variant={TONE_VARIANT[statusTone(state)]}>{statusLabel(state)}</ShBadge>

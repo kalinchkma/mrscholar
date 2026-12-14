@@ -831,6 +831,39 @@
         "title": "DiscoverOut",
         "type": "object"
       },
+      "DiscoveryProgress": {
+        "properties": {
+          "batch_size": {
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "pages_found": {
+            "title": "Pages Found",
+            "type": "integer"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "universities_checked": {
+            "title": "Universities Checked",
+            "type": "integer"
+          },
+          "universities_total": {
+            "title": "Universities Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scope",
+          "batch_size",
+          "universities_total",
+          "universities_checked",
+          "pages_found"
+        ],
+        "title": "DiscoveryProgress",
+        "type": "object"
+      },
       "DiscoveryStarted": {
         "properties": {
           "university_ids": {
@@ -6373,6 +6406,9 @@
           "counts": {
             "$ref": "#/components/schemas/Counts"
           },
+          "discovery": {
+            "$ref": "#/components/schemas/DiscoveryProgress"
+          },
           "kinds": {
             "additionalProperties": {
               "$ref": "#/components/schemas/KindStatus"
@@ -6391,7 +6427,8 @@
         "required": [
           "kinds",
           "counts",
-          "running"
+          "running",
+          "discovery"
         ],
         "title": "StatusOut",
         "type": "object"
@@ -8633,11 +8670,17 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "default": 10,
-              "maximum": 50,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "maximum": 50,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
             }
           }
         ],

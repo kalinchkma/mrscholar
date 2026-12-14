@@ -36,6 +36,7 @@ export function SettingsScreen() {
         </div>
         <p className="text-sm text-muted">Tells you when a collection run finds new opportunities, and when a tracked application is due within 7 days.</p>
       </Card>
+      <p className="max-w-2xl text-sm text-muted">University page discovery (which universities, and how many per run) is set on the Sources screen.</p>
       <ApiKeysCard />
       <Card>
         <h2 className="mb-2 text-lg font-semibold">AI</h2>

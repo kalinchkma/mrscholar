@@ -1,4 +1,5 @@
 import { ApiError, apiFetch, apiJson } from "./api";
+import type { DiscoveryProgress } from "./discovery";
 
 export type AutomationKind = "feeds" | "universities" | "professors" | "trends";
 export const AUTOMATION_KINDS: AutomationKind[] = ["feeds", "universities", "professors", "trends"];
@@ -24,6 +25,8 @@ export interface AutomationStatus {
   kinds: Record<AutomationKind, KindStatus>;
   counts: { opportunities: number; sources_auto: number; professors: number; trend_topics: number };
   running: AutomationKind[];
+  /** University discovery progress (background job "universities-crawl", shown as the "universities" kind). */
+  discovery: DiscoveryProgress;
 }
 export interface BootstrapResult {
   started: string[];
@@ -32,7 +35,7 @@ export interface BootstrapResult {
 
 export const KIND_LABELS: Record<AutomationKind, { title: string; hint: string }> = {
   feeds: { title: "Opportunity feeds", hint: "Scholarships and openings from your sources" },
-  universities: { title: "University pages", hint: "Finding pages at your target universities" },
+  universities: { title: "University pages", hint: "Finding scholarship pages on university websites" },
   professors: { title: "Professors", hint: "Researchers matching your interests" },
   trends: { title: "Research trends", hint: "Topics that are growing in your field" },
 };

@@ -24,6 +24,7 @@ MIGRATION_MODULES = [
     "0004_paper_sources_and_pdf",
     "0005_discovery_contract",
     "0006_profile_funding_types",
+    "0007_euraxess_disabled_by_default",
 ]
 
 BASE_VERSION = 1

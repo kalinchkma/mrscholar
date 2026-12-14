@@ -81,3 +81,32 @@ def test_bad_input(client):
     assert client.get("/discovery/runs?limit=9999").status_code == 422
     assert client.get("/discovery/runs?kind=" + "x" * 60).status_code == 422
     assert client.post("/discovery/universities/run").json() == {"university_ids": []}
+
+
+def test_discovery_settings_validation(client):
+    ok = [("discovery_scope", v) for v in ("all", "targets", "off")] + [
+        ("discovery_batch_size", v) for v in ("1", "15", "50")
+    ]
+    for key, v in ok:
+        assert client.put(f"/settings/{key}", json={"value": v}).status_code == 200
+    bad = [("discovery_scope", v) for v in ("ALL", "", "none", "all\x00", " all", '"all"')] + [
+        ("discovery_batch_size", v)
+        for v in ("0", "-1", "51", "1000", "abc", "", "1.5", "+5", " 5", "٥", "5\n", "99999999")
+    ]
+    for key, v in bad:
+        r = client.put(f"/settings/{key}", json={"value": v})
+        assert r.status_code == 422, (key, v)
+    assert client.get("/settings/discovery_batch_size").json()["value"] == "50"
+    assert client.put("/settings/discovery_batch_size", json={"value": 5}).status_code == 422
+
+
+def test_status_exposes_discovery_progress(client):
+    d = client.get("/automation/status").json()["discovery"]
+    assert d["scope"] == "all" and d["batch_size"] == 15
+    assert set(d) == {
+        "scope",
+        "batch_size",
+        "universities_total",
+        "universities_checked",
+        "pages_found",
+    }

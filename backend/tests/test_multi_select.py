@@ -362,8 +362,8 @@ def test_migration_0006_preserves_and_derives_funding(tmp_path):
     init_db(engine)
     engine.dispose()
     con = sqlite3.connect(s.db_path)
-    mod = load_migrations()[-1]
-    assert mod.VERSION == migrations.latest_version() == 6
+    mod = next(m for m in load_migrations() if m.VERSION == 6)
+    assert mod.VERSION == 6 <= migrations.latest_version()
     mod.downgrade(con)
     cols = [r[1] for r in con.execute("PRAGMA table_info(interest_profiles)")]
     assert "funding_types" not in cols

@@ -1,5 +1,6 @@
 import hmac
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -7,12 +8,14 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session
 from starlette.middleware.base import RequestResponseEndpoint
 
 from . import __version__
 from .api import build_api_router
 from .collect.automation import schedule_first_start_bootstrap
 from .collect.feeds import take_grants_key
+from .collect.registry import ensure_builtin_sources
 from .collect.scheduler import start_scheduler, stop_scheduler
 from .config import ALLOWED_ORIGINS, Settings
 from .content import load_builtin_content
@@ -27,6 +30,9 @@ def create_app(settings: Settings) -> FastAPI:
     engine = create_db_engine(settings)
     init_db(engine)
     load_builtin_content(engine)
+    if not os.environ.get("MRSCHOLAR_SKIP_BUILTIN_SOURCES"):  # tests that need an empty table
+        with Session(engine) as session:
+            ensure_builtin_sources(session)
     take_grants_key()  # move the Grants.gov key out of os.environ, like the other API keys
     expected = settings.token.encode("utf-8")
 

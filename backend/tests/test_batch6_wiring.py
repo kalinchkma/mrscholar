@@ -78,7 +78,7 @@ def test_scheduler_has_staggered_single_instance_jobs(tmp_path, monkeypatch):
         assert len(set(starts)) == len(starts)
         assert jobs["feeds-daily"].trigger.interval == dt.timedelta(days=1)
         assert jobs["professors-daily"].trigger.interval == dt.timedelta(days=1)
-        assert jobs["universities-weekly"].trigger.interval == dt.timedelta(days=7)
+        assert jobs["universities-crawl"].trigger.interval == dt.timedelta(minutes=30)
         assert jobs["trends-weekly"].trigger.interval == dt.timedelta(days=7)
     finally:
         sched.stop_scheduler(s)

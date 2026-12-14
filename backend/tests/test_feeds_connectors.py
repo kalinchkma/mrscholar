@@ -250,6 +250,12 @@ def full_handler(req):
         return httpx.Response(
             200, content=read("grants_search.json"), headers={"content-type": "application/json"}
         )
+    if host == "www.scholars4dev.com":
+        if req.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /wp-admin/\n")
+        return httpx.Response(
+            200, content=read("scholars4dev.xml"), headers={"content-type": "application/rss+xml"}
+        )
     return euraxess_site([])(req)
 
 
@@ -264,14 +270,15 @@ def test_run_feeds_end_to_end_and_idempotent(engine, caplog):
     assert {o.key: o.status for o in res.outcomes} == {
         "feed_sedia": "ok",
         "feed_grants_gov": "ok",
-        "feed_euraxess": "ok",
+        "feed_euraxess": "skipped",  # builtin and disabled by default
+        "feed_scholars4dev": "ok",
     }
     with Session(engine) as s:
         n = len(s.exec(select(Opportunity)).all())
         runs = s.exec(select(DiscoveryRun)).all()
         cats = {x.category for x in s.exec(select(Source)).all()}
-    assert n > 0 and len(runs) == 3 and {r.kind for r in runs} == {"feeds"}
-    assert {"funding_api", "job_board"} <= cats
+    assert n > 0 and len(runs) == 4 and {r.kind for r in runs} == {"feeds"}
+    assert {"funding_api", "job_board", "other"} <= cats
     asyncio.run(run_feeds(engine, http_factory=factory(full_handler), grants_api_key=SECRET))
     with Session(engine) as s:
         assert len(s.exec(select(Opportunity)).all()) == n

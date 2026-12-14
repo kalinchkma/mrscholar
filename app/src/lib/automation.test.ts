@@ -12,6 +12,7 @@ const status = (running: AutomationStatus["running"]): AutomationStatus => ({
   kinds: { feeds: kind, universities: kind, professors: kind, trends: kind },
   counts: { opportunities: 0, sources_auto: 0, professors: 0, trend_topics: 0 },
   running,
+  discovery: { scope: "all", batch_size: 15, universities_total: 0, universities_checked: 0, pages_found: 0 },
 });
 
 describe("relativeTime", () => {

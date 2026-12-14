@@ -13,6 +13,12 @@ def _no_university_seed(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("MRSCHOLAR_SEED_DIR", str(tmp_path_factory.mktemp("noseed")))
 
 
+@pytest.fixture(autouse=True)
+def _no_builtin_sources(monkeypatch):
+    """Most tests assume an empty sources table; builtin-source tests delete this variable."""
+    monkeypatch.setenv("MRSCHOLAR_SKIP_BUILTIN_SOURCES", "1")
+
+
 @pytest.fixture
 def api(tmp_path):
     """TestClient with the bearer token preset."""

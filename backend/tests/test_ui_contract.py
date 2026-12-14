@@ -319,7 +319,7 @@ def test_scheduler_guard_respects_running_registry(api, monkeypatch):
 
 def test_status_empty(api):
     st = api.get("/automation/status").json()
-    assert set(st) == {"kinds", "counts", "running"}
+    assert set(st) == {"kinds", "counts", "running", "discovery"}
     assert set(st["kinds"]) == {"feeds", "universities", "professors", "trends"}
     assert st["kinds"]["feeds"] == {
         "last_started": None,

@@ -7,6 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlmodel import col, select
 
+from ..collect.discovery.settings import get_batch_size
 from ..collect.discovery.universities import KIND, run_university_discovery, select_targets
 from ..collect.fetcher import Fetcher
 from ..models import DiscoveryRun, University
@@ -63,14 +64,14 @@ def start_university_discovery(
     background: BackgroundTasks,
     session: SessionDep,
     university_id: Annotated[int | None, Query(ge=1)] = None,
-    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    limit: Annotated[int | None, Query(ge=1, le=50)] = None,
 ):
     if university_id is not None:
         if session.get(University, university_id) is None:
             raise HTTPException(status_code=404, detail="university not found")
         ids = [university_id]
     else:
-        ids = select_targets(session, None, limit)
+        ids = select_targets(session, None, limit or get_batch_size(session))
     if not ids:
         return {"university_ids": []}
     if not _RUN_LOCK.acquire(blocking=False):
