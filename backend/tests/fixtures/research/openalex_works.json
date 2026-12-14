@@ -1,0 +1,305 @@
+{
+ "W1001": {
+  "id": "https://openalex.org/W1001",
+  "doi": "https://doi.org/10.1000/seed1",
+  "title": "Graph neural networks for molecular property prediction",
+  "publication_year": 2020,
+  "cited_by_count": 120,
+  "type": "article",
+  "authorships": [
+   {
+    "author": {
+     "id": "https://openalex.org/A1",
+     "display_name": "Ada Lovelace"
+    },
+    "institutions": [
+     {
+      "display_name": "MIT"
+     }
+    ]
+   },
+   {
+    "author": {
+     "id": "https://openalex.org/A2",
+     "display_name": "Bob Stone"
+    },
+    "institutions": [
+     {
+      "display_name": "MIT"
+     }
+    ]
+   }
+  ],
+  "primary_location": {
+   "source": {
+    "display_name": "Journal of Graph Learning"
+   }
+  },
+  "open_access": {
+   "is_oa": true,
+   "oa_url": "https://example.org/paper.pdf"
+  },
+  "topics": [
+   {
+    "id": "https://openalex.org/T11",
+    "display_name": "Graph Neural Networks"
+   }
+  ],
+  "keywords": [
+   {
+    "display_name": "molecules"
+   }
+  ],
+  "referenced_works": [
+   "https://openalex.org/W2001"
+  ],
+  "abstract_inverted_index": {
+   "We": [
+    0
+   ],
+   "study": [
+    1
+   ],
+   "graph": [
+    19
+   ],
+   "neural": [
+    3
+   ],
+   "networks": [
+    4
+   ],
+   "that": [
+    5
+   ],
+   "predict": [
+    6
+   ],
+   "molecular": [
+    18
+   ],
+   "properties": [
+    8
+   ],
+   "from": [
+    9
+   ],
+   "atoms": [
+    10
+   ],
+   "and": [
+    20
+   ],
+   "bonds": [
+    12
+   ],
+   "using": [
+    13
+   ],
+   "message": [
+    14
+   ],
+   "passing": [
+    15
+   ],
+   "over": [
+    16
+   ],
+   "the": [
+    17
+   ],
+   "report": [
+    21
+   ],
+   "strong": [
+    22
+   ],
+   "results": [
+    23
+   ],
+   "on": [
+    24
+   ],
+   "benchmark": [
+    25
+   ],
+   "datasets": [
+    26
+   ]
+  }
+ },
+ "W2001": {
+  "id": "https://openalex.org/W2001",
+  "doi": "https://doi.org/10.1000/ref1",
+  "title": "Message passing for quantum chemistry",
+  "publication_year": 2017,
+  "cited_by_count": 900,
+  "type": "article",
+  "authorships": [
+   {
+    "author": {
+     "id": "https://openalex.org/A9",
+     "display_name": "Carl Gauss"
+    },
+    "institutions": [
+     {
+      "display_name": "ETH"
+     }
+    ]
+   }
+  ],
+  "primary_location": {
+   "source": {
+    "display_name": "Journal of Graph Learning"
+   }
+  },
+  "open_access": {
+   "is_oa": true,
+   "oa_url": "https://example.org/paper.pdf"
+  },
+  "topics": [
+   {
+    "id": "https://openalex.org/T11",
+    "display_name": "Graph Neural Networks"
+   }
+  ],
+  "keywords": [
+   {
+    "display_name": "molecules"
+   }
+  ],
+  "referenced_works": [],
+  "abstract_inverted_index": {
+   "Message": [
+    0
+   ],
+   "passing": [
+    1
+   ],
+   "for": [
+    2
+   ],
+   "quantum": [
+    3
+   ],
+   "chemistry": [
+    4
+   ]
+  }
+ },
+ "W3001": {
+  "id": "https://openalex.org/W3001",
+  "doi": "https://doi.org/10.1000/cite1",
+  "title": "Pretraining graph models at scale",
+  "publication_year": 2022,
+  "cited_by_count": 15,
+  "type": "article",
+  "authorships": [
+   {
+    "author": {
+     "id": "https://openalex.org/A2",
+     "display_name": "Bob Stone"
+    },
+    "institutions": [
+     {
+      "display_name": "MIT"
+     }
+    ]
+   }
+  ],
+  "primary_location": {
+   "source": {
+    "display_name": "Journal of Graph Learning"
+   }
+  },
+  "open_access": {
+   "is_oa": true,
+   "oa_url": "https://example.org/paper.pdf"
+  },
+  "topics": [
+   {
+    "id": "https://openalex.org/T11",
+    "display_name": "Graph Neural Networks"
+   }
+  ],
+  "keywords": [
+   {
+    "display_name": "molecules"
+   }
+  ],
+  "referenced_works": [
+   "https://openalex.org/W1001",
+   "https://openalex.org/W2001"
+  ],
+  "abstract_inverted_index": {
+   "Pretraining": [
+    0
+   ],
+   "graph": [
+    1
+   ],
+   "models": [
+    2
+   ],
+   "at": [
+    3
+   ],
+   "scale": [
+    4
+   ]
+  }
+ },
+ "W4001": {
+  "id": "https://openalex.org/W4001",
+  "doi": "https://doi.org/10.1000/ada1",
+  "title": "Analytical engines revisited",
+  "publication_year": 2019,
+  "cited_by_count": 40,
+  "type": "article",
+  "authorships": [
+   {
+    "author": {
+     "id": "https://openalex.org/A1",
+     "display_name": "Ada Lovelace"
+    },
+    "institutions": [
+     {
+      "display_name": "MIT"
+     }
+    ]
+   }
+  ],
+  "primary_location": {
+   "source": {
+    "display_name": "Journal of Graph Learning"
+   }
+  },
+  "open_access": {
+   "is_oa": true,
+   "oa_url": "https://example.org/paper.pdf"
+  },
+  "topics": [
+   {
+    "id": "https://openalex.org/T99",
+    "display_name": "History of computing"
+   }
+  ],
+  "keywords": [
+   {
+    "display_name": "molecules"
+   }
+  ],
+  "referenced_works": [],
+  "abstract_inverted_index": {
+   "Analytical": [
+    0
+   ],
+   "engines": [
+    1
+   ],
+   "revisited": [
+    2
+   ]
+  }
+ }
+}

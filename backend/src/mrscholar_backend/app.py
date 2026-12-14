@@ -14,6 +14,7 @@ from .collect.scheduler import start_scheduler, stop_scheduler
 from .config import ALLOWED_ORIGINS, Settings
 from .content import load_builtin_content
 from .db import check_db, create_db_engine, init_db
+from .export.maintenance import MaintenanceGate
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -39,6 +40,7 @@ def create_app(settings: Settings) -> FastAPI:
     )
     app.state.settings = settings
     app.state.engine = engine
+    app.state.gate = MaintenanceGate()
 
     @app.middleware("http")
     async def require_token(request: Request, call_next: RequestResponseEndpoint) -> Response:
@@ -57,6 +59,21 @@ def create_app(settings: Settings) -> FastAPI:
                 headers={"WWW-Authenticate": "Bearer"},
             )
         return await call_next(request)
+
+    @app.middleware("http")
+    async def maintenance_gate(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        # While a restore swaps the database file, turn new requests away and count the rest.
+        gate: MaintenanceGate = request.app.state.gate
+        if not gate.enter():
+            return JSONResponse(
+                {"detail": "restore in progress, retry shortly"},
+                status_code=503,
+                headers={"Retry-After": "5"},
+            )
+        try:
+            return await call_next(request)
+        finally:
+            gate.leave()
 
     # Added last so it is outermost: preflights and 401s get CORS headers.
     app.add_middleware(

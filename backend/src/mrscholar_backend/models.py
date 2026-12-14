@@ -254,6 +254,10 @@ class Paper(SQLModel, table=True):
     authors: list[Any] = jlist()
     citations: int | None = Field(default=None, sa_column=Column(Integer))
     oa_url: str | None = txt()
+    work_type: str | None = txt()
+    topics: list[str] = jlist()
+    institutions: list[str] = jlist()
+    referenced_works: list[str] = jlist()
 
 
 class PaperCollection(SQLModel, table=True):

@@ -3,6 +3,7 @@ import { useApiQuery } from "../lib/hooks";
 import { countActiveFilters, EMPTY_FILTERS, filtersToQuery, type OppFilters } from "../lib/filters";
 import { FUNDING_TYPE_OPTIONS, TIER_OPTIONS, TYPE_OPTIONS, VERIFICATION_OPTIONS } from "../lib/options";
 import type { Opportunity, Page, University } from "../lib/types";
+import { DownloadButton } from "../components/DownloadButton";
 import { OpportunityCard } from "../components/OpportunityCard";
 import { Button, Card, CheckField, Empty, ErrorBox, Loading, PageTitle, Pager, SelectField, TextField } from "../components/ui";
 
@@ -30,7 +31,7 @@ export function Opportunities({
 
   return (
     <div>
-      <PageTitle>Opportunities</PageTitle>
+      <PageTitle actions={<DownloadButton path={`/export/opportunities.csv?${filtersToQuery(filters)}`} fallbackName="opportunities.csv">Export CSV</DownloadButton>}>Opportunities</PageTitle>
       <form role="search" aria-label="Filter opportunities" onSubmit={(e) => e.preventDefault()}>
         <Card className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <TextField label="Search" value={filters.q} onChange={(v) => set("q", v)} placeholder="Title, university, topic" />

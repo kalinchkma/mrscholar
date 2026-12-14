@@ -4,6 +4,7 @@ import { useApiQuery, jsonInit } from "../lib/hooks";
 import { formatDateTime, label } from "../lib/format";
 import { applyTheme, storedTheme, type ThemeChoice } from "../lib/theme";
 import type { Page, RunLog, SummaryStats } from "../lib/types";
+import { BackupRestore } from "../components/BackupRestore";
 import { Card, ErrorBox, Loading, PageTitle, SelectField } from "../components/ui";
 
 export function SettingsScreen() {
@@ -41,6 +42,7 @@ export function SettingsScreen() {
         <h2 className="mb-2 text-lg font-semibold">AI</h2>
         <p className="text-muted">AI is optional and off. Everything here works without it. AI provider settings come later.</p>
       </Card>
+      <BackupRestore onRestored={() => { stats.reload(); runs.reload(); }} />
       <section aria-label="Collected data">
         <h2 className="mb-2 text-lg font-semibold">Collected data</h2>
         {stats.loading && <Loading />}

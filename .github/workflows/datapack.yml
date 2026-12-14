@@ -1,0 +1,101 @@
+# NOTE: third-party actions below are pinned to major versions. Pin them to full commit
+# SHAs before the first public release.
+name: Data pack
+
+# Runs the collector daily, exports the public data pack and uploads it to the rolling
+# "datapack" release (the tag is created on the first run, assets are replaced afterwards).
+# Two jobs: "build" runs code that handles scraped content with a read-only token;
+# "publish" holds the write token and only handles the finished files.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: datapack
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.15"
+
+jobs:
+  build:
+    name: Collect and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - run: uv sync --locked --no-dev
+
+      - name: Collect into a fresh data directory
+        run: uv run --no-dev python -m mrscholar_backend.collect --data-dir "$RUNNER_TEMP/datapack-data"
+
+      - name: Build the data pack
+        run: uv run --no-dev python scripts/build_datapack.py --data-dir "$RUNNER_TEMP/datapack-data" --out-dir "$RUNNER_TEMP/datapack-out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: datapack
+          path: ${{ runner.temp }}/datapack-out/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish to the rolling release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The only job with write access. It runs no repository or scraped-content code.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: datapack
+          path: out
+
+      - name: Upload to the rolling datapack release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          current=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["file"])' out/manifest.json)
+          if ! printf '%s' "$current" | grep -Eq '^mrscholar-datapack-[0-9.]+\.json\.gz$'; then
+            echo "error: unexpected pack file name in manifest.json" >&2
+            exit 1
+          fi
+          for f in "out/$current" "out/$current.sha256" out/manifest.json; do
+            [ -f "$f" ] || { echo "error: missing $f in the artifact" >&2; exit 1; }
+          done
+          export PACK_FILE="$current"
+          if ! gh release view datapack >/dev/null 2>&1; then
+            gh release create datapack \
+              --title "Data pack (rolling)" \
+              --notes "Daily public data pack. manifest.json describes the latest file and its sha256. This release is replaced in place, do not rely on older assets." \
+              --target "$GITHUB_SHA"
+          fi
+          gh release upload datapack "out/$PACK_FILE" "out/$PACK_FILE.sha256" out/manifest.json --clobber
+          # Keep only the latest pack: delete versioned assets from earlier days.
+          gh release view datapack --json assets --jq '.assets[].name' | while read -r asset; do
+            case "$asset" in
+              mrscholar-datapack-*) [ "${asset%.sha256}" = "$current" ] || gh release delete-asset datapack "$asset" --yes ;;
+            esac
+          done

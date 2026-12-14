@@ -15,6 +15,8 @@ from typing import Any
 import httpx
 
 BASE_URL = "https://api.openalex.org"
+CROSSREF_URL = "https://api.crossref.org"
+ALLOWED_BASES = frozenset({BASE_URL, CROSSREF_URL})  # fixed hosts; never a user-supplied URL
 USER_AGENT = "MrScholar/0.1 (+desktop app)"
 DEFAULT_TIMEOUT = 20.0
 DEFAULT_MAX_BYTES = 5_000_000
@@ -35,6 +37,7 @@ class OpenAlexClient:
         self,
         *,
         transport: httpx.BaseTransport | None = None,
+        base_url: str = BASE_URL,
         mailto: str | None = None,
         cache_dir: Path | None = None,
         cache_ttl: float = CACHE_TTL,
@@ -46,9 +49,11 @@ class OpenAlexClient:
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
     ) -> None:
+        if base_url not in ALLOWED_BASES:
+            raise ValueError("host is not on the allow-list")
         self._client = httpx.Client(
             transport=transport,
-            base_url=BASE_URL,
+            base_url=base_url,
             follow_redirects=False,
             trust_env=False,
             timeout=httpx.Timeout(timeout),

@@ -70,6 +70,18 @@ Short = _str(200)
 Tiny = _str(64)
 Text = _str(20_000)
 OptText = Annotated[str, StringConstraints(max_length=20_000), AfterValidator(_no_nul)]
+
+
+def _bounded_text(max_length: int) -> Any:
+    """Large free text (draft, reference list, BibTeX): size capped, no NUL, not stripped."""
+    return Annotated[
+        str, StringConstraints(min_length=1, max_length=max_length), AfterValidator(_no_nul)
+    ]
+
+
+DraftText = _bounded_text(200_000)
+ReferenceListText = _bounded_text(100_000)
+BibtexText = _bounded_text(500_000)
 Url = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=2048),
@@ -412,6 +424,8 @@ class PaperIn(Schema):
     authors: JsonList = []
     citations: Annotated[int, Field(ge=0, le=100_000_000)] | None = None
     oa_url: Url | None = None
+    work_type: Tiny | None = None
+    topics: StrList = []
 
 
 class PaperRead(PaperIn, ReadSchema):

@@ -84,18 +84,19 @@ def test_failed_migration_rolls_back_and_keeps_version(tmp_path, monkeypatch):
     engine = create_db_engine(s)
     init_db(engine)
     good = migrations.load_migrations()
+    current = max(m.VERSION for m in good)
 
     def boom(conn):
         conn.execute("CREATE TABLE half_done (id INTEGER)")
         raise RuntimeError("boom")
 
-    bad = types.SimpleNamespace(VERSION=3, upgrade=boom, __name__="bad")
+    bad = types.SimpleNamespace(VERSION=current + 1, upgrade=boom, __name__="bad")
     monkeypatch.setattr(migrations, "load_migrations", lambda: [*good, bad])
-    monkeypatch.setattr(migrations, "latest_version", lambda: 3)
+    monkeypatch.setattr(migrations, "latest_version", lambda: current + 1)
     with pytest.raises(RuntimeError, match="boom"):
         migrations.migrate(engine)
     engine.dispose()
-    assert version(s.db_path) == "2"
+    assert version(s.db_path) == str(current)
     assert "half_done" not in tables(s.db_path)
 
 

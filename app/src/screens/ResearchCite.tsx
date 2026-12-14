@@ -1,0 +1,114 @@
+import { useState } from "react";
+import { apiJson } from "../lib/api";
+import { jsonInit } from "../lib/hooks";
+import {
+  CITATION_STYLES, citationExportPath, exportFallbackName, researchErrorMessage,
+  type CitationStyle, type CollectionInfo, type FormatOut, type ImportOut,
+} from "../lib/research";
+import { Button, Card, Empty, Loading, SelectField } from "../components/ui";
+import { DownloadButton } from "../components/DownloadButton";
+
+function CopyButton({ text }: { text: string }) {
+  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setState("done");
+    } catch {
+      setState("failed");
+    }
+  }
+  return (
+    <span className="inline-flex items-center gap-2">
+      <Button onClick={() => void copy()}>Copy all</Button>
+      <span role="status" className="text-sm text-muted">{state === "done" ? "Copied" : state === "failed" ? "Copy failed. Select the text and copy it by hand." : ""}</span>
+    </span>
+  );
+}
+
+export function CiteTab({ collections, onImported }: { collections: CollectionInfo[]; onImported: () => void }) {
+  const [picked, setPicked] = useState("");
+  const [style, setStyle] = useState<CitationStyle>("apa");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [refs, setRefs] = useState<FormatOut>();
+  const [bib, setBib] = useState("");
+  const [importBusy, setImportBusy] = useState(false);
+  const [importError, setImportError] = useState("");
+  const [imported, setImported] = useState<ImportOut>();
+  const cid = picked && collections.some((c) => String(c.id) === picked) ? picked : collections[0] ? String(collections[0].id) : "";
+  const options = collections.map((c) => ({ value: String(c.id), label: c.name }));
+
+  async function format() {
+    setBusy(true);
+    setError("");
+    try {
+      setRefs(await apiJson<FormatOut>("/citations/format", jsonInit("POST", { style, collection_id: Number(cid) })));
+    } catch (e) {
+      setError(researchErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function doImport() {
+    setImportBusy(true);
+    setImportError("");
+    setImported(undefined);
+    try {
+      const body: Record<string, unknown> = { bibtex: bib };
+      if (cid) body.collection_id = Number(cid);
+      setImported(await apiJson<ImportOut>("/citations/import", jsonInit("POST", body)));
+      onImported();
+    } catch (e) {
+      setImportError(researchErrorMessage(e));
+    } finally {
+      setImportBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {collections.length === 0 && <Empty>Create a collection in the Library tab first. Citations are made from the papers in a collection.</Empty>}
+      {collections.length > 0 && (
+        <Card className="flex flex-col gap-3">
+          <div className="max-w-sm"><SelectField label="Collection" value={cid} onChange={setPicked} any={null} options={options} /></div>
+          <section aria-label="Export" className="flex flex-wrap items-center gap-3">
+            <h2 className="text-lg font-semibold">Export</h2>
+            <DownloadButton path={citationExportPath("bibtex", Number(cid))} fallbackName={exportFallbackName("bibtex")}>Download BibTeX</DownloadButton>
+            <DownloadButton path={citationExportPath("ris", Number(cid))} fallbackName={exportFallbackName("ris")}>Download RIS</DownloadButton>
+          </section>
+          <section aria-label="Formatted references" className="flex flex-col gap-2">
+            <h2 className="text-lg font-semibold">Formatted references</h2>
+            <div className="flex flex-wrap items-end gap-2">
+              <SelectField label="Style" value={style} onChange={(v) => setStyle(v as CitationStyle)} any={null} options={CITATION_STYLES} />
+              <Button variant="primary" disabled={busy} onClick={() => void format()}>{busy ? "Formatting..." : "Format references"}</Button>
+              {refs && refs.items.length > 0 && <CopyButton text={refs.items.map((i) => i.text).join("\n\n")} />}
+            </div>
+            {busy && <Loading what="Formatting" />}
+            {error && <p role="alert" className="text-danger">{error}</p>}
+            {refs && (refs.items.length === 0 ? <Empty>This collection has no papers yet.</Empty> : (
+              <ol aria-label={`References in ${refs.style} style`} className="list-decimal space-y-2 pl-6 text-sm">
+                {refs.items.map((i) => <li key={i.paper_id} className="break-words">{i.text}</li>)}
+              </ol>
+            ))}
+          </section>
+        </Card>
+      )}
+      <Card>
+        <form aria-label="Import BibTeX" className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); if (bib.trim() && !importBusy) void doImport(); }}>
+          <h2 className="text-lg font-semibold">Import BibTeX</h2>
+          <label htmlFor="bibtex" className="text-sm font-medium">Paste BibTeX entries{cid ? " (they are also added to the collection above)" : ""}</label>
+          <textarea id="bibtex" rows={8} className="w-full rounded-md border border-line bg-surface px-2 py-1.5 font-mono text-sm text-fg" value={bib} onChange={(e) => setBib(e.target.value)} />
+          <div><Button type="submit" disabled={!bib.trim() || importBusy}>{importBusy ? "Importing..." : "Import"}</Button></div>
+          {importError && <p role="alert" className="text-danger">{importError}</p>}
+          {imported && (
+            <div role="status" className="text-sm">
+              <p>Imported {imported.imported}, skipped {imported.skipped}.</p>
+              {imported.warnings.length > 0 && <ul className="list-disc pl-5 text-warn">{imported.warnings.map((w, i) => <li key={i} className="break-words">{w}</li>)}</ul>}
+            </div>
+          )}
+        </form>
+      </Card>
+    </div>
+  );
+}

@@ -3,6 +3,7 @@ import { apiFetch, apiJson } from "../lib/api";
 import { useApiQuery, jsonInit } from "../lib/hooks";
 import { formatDate, label } from "../lib/format";
 import { STAGES, type Application, type ApplicationStage, type Opportunity, type Page } from "../lib/types";
+import { DownloadButton } from "../components/DownloadButton";
 import { Button, Card, Empty, ErrorBox, Loading, PageTitle, TextField } from "../components/ui";
 
 function AppCard({
@@ -110,7 +111,17 @@ export function Tracker({ onOpen }: { onOpen: (id: number) => void }) {
 
   return (
     <div>
-      <PageTitle>Application tracker</PageTitle>
+      <PageTitle
+        actions={
+          <span className="flex flex-wrap items-center gap-2">
+            <DownloadButton path="/export/applications.csv" fallbackName="applications.csv">Export CSV</DownloadButton>
+            <DownloadButton path="/export/deadlines.ics?scope=tracked" fallbackName="deadlines.ics">Deadlines calendar (.ics)</DownloadButton>
+            <DownloadButton path="/export/deadlines.ics?scope=all" fallbackName="deadlines-all.ics">All deadlines (.ics)</DownloadButton>
+          </span>
+        }
+      >
+        Application tracker
+      </PageTitle>
       {apps.loading && <Loading />}
       {apps.error && <ErrorBox error={apps.error} onRetry={apps.reload} />}
       {error && <ErrorBox error={error} />}

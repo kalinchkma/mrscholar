@@ -1,0 +1,42 @@
+{
+ "10.1000/seed1": {
+  "DOI": "10.1000/SEED1",
+  "title": [
+   "Graph neural networks for molecular property prediction"
+  ],
+  "issued": {
+   "date-parts": [
+    [
+     2020,
+     5
+    ]
+   ]
+  }
+ },
+ "10.1000/other": {
+  "DOI": "10.1000/other",
+  "title": [
+   "A completely unrelated study of marine biology"
+  ],
+  "issued": {
+   "date-parts": [
+    [
+     2011
+    ]
+   ]
+  }
+ },
+ "10.1000/ref1": {
+  "DOI": "10.1000/ref1",
+  "title": [
+   "Message passing for quantum chemistry"
+  ],
+  "issued": {
+   "date-parts": [
+    [
+     2017
+    ]
+   ]
+  }
+ }
+}

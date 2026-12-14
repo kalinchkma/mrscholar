@@ -9,6 +9,7 @@ import { ComingSoon } from "./screens/ComingSoon";
 import { Home } from "./screens/Home";
 import { Onboarding } from "./screens/Onboarding";
 import { Professors } from "./screens/Professors";
+import { Research } from "./screens/Research";
 import { Opportunities } from "./screens/Opportunities";
 import { OpportunityDetail } from "./screens/OpportunityDetail";
 import { ProfileScreen } from "./screens/Profile";
@@ -17,7 +18,7 @@ import { Tracker } from "./screens/Tracker";
 
 const GuideScreen = lazy(() => import("./screens/Guide"));
 
-type Tab = "home" | "opportunities" | "tracker" | "guide" | "advisor" | "professors" | "papers" | "profile" | "settings";
+type Tab = "home" | "opportunities" | "tracker" | "guide" | "advisor" | "professors" | "research" | "profile" | "settings";
 
 const NAV: { tab: Tab; label: string }[] = [
   { tab: "home", label: "Home" },
@@ -26,7 +27,7 @@ const NAV: { tab: Tab; label: string }[] = [
   { tab: "guide", label: "Guide" },
   { tab: "advisor", label: "AI Advisor" },
   { tab: "professors", label: "Professors" },
-  { tab: "papers", label: "Papers" },
+  { tab: "research", label: "Research" },
   { tab: "profile", label: "Profile" },
   { tab: "settings", label: "Settings" },
 ];
@@ -161,8 +162,8 @@ function Shell({ interest: initialInterest }: { interest: InterestProfile | null
           <ComingSoon title="AI Advisor">Optional help from a local or cloud AI model: trends, personal strategy and questions about your data. Everything else in MrScholar works without it.</ComingSoon>
         ) : tab === "professors" ? (
           <Professors />
-        ) : tab === "papers" ? (
-          <ComingSoon title="Papers">Collect, tag and organise research papers.</ComingSoon>
+        ) : tab === "research" ? (
+          <Research />
         ) : tab === "profile" ? (
           <ProfileScreen onInterestChanged={() => void interestChanged()} />
         ) : (
