@@ -32,15 +32,6 @@ export function Card({ children, className }: { children: ReactNode; className?:
   return <ShCard className={cn("gap-0 border-line p-4", className)}>{children}</ShCard>;
 }
 
-export function PageTitle({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
-  return (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-      <h1 className="text-2xl font-bold">{children}</h1>
-      {actions}
-    </div>
-  );
-}
-
 const BADGE_TONES = { plain: "secondary", good: "success", warn: "warning", bad: "danger", gold: "goldSoft" } as const;
 
 export function Badge({ children, tone = "plain" }: { children: ReactNode; tone?: keyof typeof BADGE_TONES }) {

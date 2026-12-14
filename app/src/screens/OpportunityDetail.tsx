@@ -7,6 +7,7 @@ import type { Application, Change, Opportunity, Page } from "../lib/types";
 import { feeText } from "../components/OpportunityCard";
 import { SafeLink } from "../components/SafeLink";
 import { ArrowLeft, CalendarClock, CheckSquare, FileText, History, ListChecks, MapPin, Receipt, Square } from "lucide-react";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Badge, Button, Empty, ErrorBox, Loading } from "../components/ui";
 import { MetaItem, SectionCard } from "./parts";
 import { Card } from "../components/ui";
@@ -68,7 +69,13 @@ export function OpportunityDetail({ id, onBack, onTracker }: { id: number; onBac
           <>
             <Badge tone="good">Tracked: {label(app.stage)}</Badge>
             <Button onClick={onTracker}>Open tracker</Button>
-            <Button variant="danger" onClick={() => void untrack(app.id)}>Stop tracking</Button>
+            <ConfirmDialog
+              trigger={<Button variant="danger">Stop tracking</Button>}
+              title="Stop tracking this application?"
+              description="Its steps and notes are removed from your tracker."
+              confirmLabel="Stop tracking"
+              onConfirm={() => void untrack(app.id)}
+            />
           </>
         ) : (
           <Button variant="primary" onClick={() => void track()} disabled={apps.loading}>Track this application</Button>

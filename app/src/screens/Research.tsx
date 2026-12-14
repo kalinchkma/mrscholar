@@ -34,7 +34,7 @@ export function Research() {
   const shared = { collections, onProfessor: setProfId, onSaved: cols.reload };
   return (
     <PageShell>
-      <PageHeader title="Research" subtitle="Search papers and authors, build a library, format citations and check your references." />
+      <PageHeader eyebrow="Research" title="Research" subtitle="Search papers and authors, build a library, format citations and check your references." />
       <Tabs value={tab} onValueChange={(v) => setTab(v as TabId)}>
         <TabsList aria-label="Research views" className="h-auto max-w-full flex-wrap justify-start">
           {TABS.map((t) => (

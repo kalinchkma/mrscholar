@@ -42,6 +42,7 @@ export function Opportunities({
   return (
     <PageBox>
       <PageHeader
+        eyebrow="Opportunities"
         title="Opportunities"
         subtitle="Scholarships, programmes and research positions. Filter by what matters to you, then open one to see the plan."
         actions={<DownloadButton path={`/export/opportunities.csv?${filtersToQuery(filters)}`} fallbackName="opportunities.csv">Export CSV</DownloadButton>}

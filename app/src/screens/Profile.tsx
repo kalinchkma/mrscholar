@@ -5,7 +5,8 @@ import { SearchSelect } from "@/components/SearchSelect";
 import { englishTestOf, fundingTypesOf, nationalityOptions, stringOptions, withEnglishTest, } from "../lib/profileOptions";
 import { useVocabOptions } from "./onboarding/hooks";
 import type { InterestProfile, Page, Profile as ProfileT, ProfileIn } from "../lib/types";
-import { ErrorBox, Loading, PageTitle } from "../components/ui";
+import { ErrorBox, Loading } from "../components/ui";
+import { PageHeader } from "../components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -147,7 +148,7 @@ export function ProfileScreen({ onInterestChanged }: { onInterestChanged: () => 
   const ips = useApiQuery<Page<InterestProfile>>("/interest-profiles?active=true&limit=1");
   return (
     <div>
-      <PageTitle>Profile</PageTitle>
+      <PageHeader eyebrow="About you" title="Profile" />
       <h2 className="mb-2 text-lg font-semibold">About you</h2>
       {profile.loading && <Loading />}
       {profile.error && <ErrorBox error={profile.error} onRetry={profile.reload} />}

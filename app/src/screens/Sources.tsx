@@ -3,7 +3,9 @@ import { MultiSelect } from "../components/MultiSelect";
 import { DiscoveryCard } from "./sources/DiscoveryCard";
 import { TargetsCard } from "./sources/TargetsCard";
 import { SafeLink } from "../components/SafeLink";
-import { Badge, Button, Card, CheckField, Empty, ErrorBox, Loading, PageTitle, Pager, SelectField, TextField } from "../components/ui";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { PageHeader } from "../components/PageHeader";
+import { Badge, Button, Card, CheckField, Empty, ErrorBox, Loading, Pager, SelectField, TextField } from "../components/ui";
 import { runCollectionNow } from "../lib/collect";
 import { formatDateTime } from "../lib/format";
 import { useApiQuery } from "../lib/hooks";
@@ -74,7 +76,6 @@ export function Sources() {
   const [origins, setOrigins] = useState<string[]>([]);
   const [offset, setOffset] = useState(0);
   const [editing, setEditing] = useState<Source | "new" | null>(null);
-  const [confirmId, setConfirmId] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -100,7 +101,6 @@ export function Sources() {
     setError("");
     try {
       await deleteSource(s.id);
-      setConfirmId(null);
       setMessage(`Deleted "${s.name || s.url}".`);
       list.reload();
     } catch (e) {
@@ -133,16 +133,16 @@ export function Sources() {
 
   return (
     <div>
-      <PageTitle
+      <PageHeader
+        eyebrow="Where listings come from"
+        title="Sources"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => void runNow()} disabled={running}>{running ? "Collecting, please wait..." : "Run collection now"}</Button>
             <Button variant="primary" onClick={() => { setEditing("new"); setMessage(""); }} disabled={editing === "new"}>Add source</Button>
           </div>
         }
-      >
-        Sources
-      </PageTitle>
+      />
       <p className="mb-4 text-sm text-muted">These are the pages MrScholar checks for scholarships and research openings. Turn a source off to skip it without deleting it.</p>
 
       {editing && <SourceForm key={editing === "new" ? "new" : editing.id} source={editing === "new" ? null : editing} onCancel={() => setEditing(null)} onSaved={saved} />}
@@ -195,15 +195,13 @@ export function Sources() {
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <Button disabled={busy} onClick={() => { setEditing(s); setMessage(""); }} aria-label={`Edit ${s.name || s.url}`}>Edit</Button>
-                    {confirmId === s.id ? (
-                      <span role="group" aria-label="Confirm delete" className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm">Delete this source{s.is_default ? " (built-in)" : ""}?</span>
-                        <Button variant="danger" disabled={busy} onClick={() => void remove(s)}>Yes, delete</Button>
-                        <Button onClick={() => setConfirmId(null)}>Cancel</Button>
-                      </span>
-                    ) : (
-                      <Button variant="danger" disabled={busy} onClick={() => setConfirmId(s.id)} aria-label={`Delete ${s.name || s.url}`}>Delete</Button>
-                    )}
+                    <ConfirmDialog
+                      trigger={<Button variant="danger" disabled={busy} aria-label={`Delete ${s.name || s.url}`}>Delete</Button>}
+                      title="Delete this source?"
+                      description={`${s.name || s.url}${s.is_default ? " is a built-in source. It" : ""} will stop being checked for listings.`}
+                      confirmLabel="Delete"
+                      onConfirm={() => void remove(s)}
+                    />
                   </div>
                 </li>
               );

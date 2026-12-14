@@ -10,7 +10,8 @@ import { Switch } from "@/components/ui/switch";
 import { AppearanceCard } from "./settings/AppearanceCard";
 import { ApiKeysCard } from "./settings/ApiKeysCard";
 import { BackupRestore } from "../components/BackupRestore";
-import { Card, ErrorBox, Loading, PageTitle } from "../components/ui";
+import { Card, ErrorBox, Loading } from "../components/ui";
+import { PageHeader } from "../components/PageHeader";
 
 export function SettingsScreen() {
   const [notifOn, setNotifOn] = useState(notificationsEnabled);
@@ -26,7 +27,7 @@ export function SettingsScreen() {
 
   return (
     <div className="space-y-6">
-      <PageTitle>Settings</PageTitle>
+      <PageHeader eyebrow="Preferences" title="Settings" />
       <AppearanceCard />
       <Card className="max-w-2xl">
         <div className="flex min-h-9 items-center gap-3">

@@ -9,7 +9,7 @@ export default function GuideScreen() {
   return (
     <PageShell className="max-w-7xl">
       <PageHeader
-        eyebrow="APPLICATION GUIDE"
+        eyebrow="Application guide"
         title={<span className="font-serif font-semibold">Guide</span>}
         subtitle="Step-by-step help that works without AI and without internet. The same answer every time."
       />

@@ -29,7 +29,7 @@ export function Professors() {
   if (openId !== null) return <ProfessorDetail key={openId} id={openId} onBack={() => setOpenId(null)} />;
   return (
     <PageShell>
-      <PageHeader title="Professors" subtitle="Find supervisors, check whether they take students and keep your emails to them in one place." />
+      <PageHeader eyebrow="Professors and outreach" title="Professors" subtitle="Find supervisors, check whether they take students and keep your emails to them in one place." />
       <Note icon={Info}>
         Write to one professor at a time, in your own words, and send it yourself from your own mail app. Mass emails get ignored and can get your address marked as spam, so MrScholar has no bulk sending.
         {due > 0 && <strong className="block pt-1 text-warn">{due} {due === 1 ? "follow-up is" : "follow-ups are"} due. See Outreach.</strong>}

@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, SelectField, TextField } from "../components/ui";
 import { PageShell, PageHeader } from "./parts";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 
 function AppCard({
   app,
@@ -93,7 +94,13 @@ function AppCard({
         {notes !== (app.notes ?? "") && <Button className="mt-2" onClick={() => void patch({ notes })}>Save notes</Button>}
       </div>
       <Separator className="my-3" />
-      <Button variant="danger" onClick={() => void remove()}><Trash2 aria-hidden="true" />Remove from tracker</Button>
+      <ConfirmDialog
+        trigger={<Button variant="danger"><Trash2 aria-hidden="true" />Remove from tracker</Button>}
+        title="Remove from tracker?"
+        description={`"${title}" and its steps and notes will be removed from your tracker.`}
+        confirmLabel="Remove"
+        onConfirm={() => void remove()}
+      />
     </li>
   );
 }
@@ -107,6 +114,7 @@ export function Tracker({ onOpen }: { onOpen: (id: number) => void }) {
   return (
     <PageShell className="max-w-7xl">
       <PageHeader
+        eyebrow="Tracker"
         title="Application tracker"
         subtitle="Follow every application from interested to decision. Steps and notes are saved as you go."
         actions={

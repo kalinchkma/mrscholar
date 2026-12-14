@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { apiFetch, apiJson, ApiError } from "../../lib/api";
 import { formatBytes, pdfErrorMessage } from "../../lib/researchExtras";
 import type { PdfInfo } from "../../lib/types-research";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Badge, Button } from "../../components/ui";
 import { InlineError } from "../parts";
 
@@ -73,7 +74,13 @@ export function PdfControl({ paperId, hasPdf, size, onChanged }: { paperId: numb
             <Badge tone="good">PDF saved{size ? ` (${formatBytes(size)})` : ""}</Badge>
             <Button disabled={busy !== ""} onClick={() => void view()}>{busy === "view" ? "Opening..." : url ? "Reload" : "View PDF"}</Button>
             {url && <Button onClick={close}>Close viewer</Button>}
-            <Button variant="danger" disabled={busy !== ""} onClick={() => void remove()}>{busy === "delete" ? "Deleting..." : "Delete PDF"}</Button>
+            <ConfirmDialog
+              trigger={<Button variant="danger" disabled={busy !== ""}>{busy === "delete" ? "Deleting..." : "Delete PDF"}</Button>}
+              title="Delete the saved PDF?"
+              description="The PDF file is removed from this computer. The paper stays in your library."
+              confirmLabel="Delete PDF"
+              onConfirm={() => void remove()}
+            />
           </>
         ) : (
           <Button disabled={busy !== ""} aria-busy={busy === "get"} onClick={() => void get()}>{busy === "get" ? "Downloading PDF..." : "Get PDF"}</Button>

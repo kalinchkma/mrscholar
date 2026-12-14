@@ -7,6 +7,7 @@ import { researchErrorMessage, type Analysis, type CollectionInfo, type Counted,
 import * as T from "@/components/ui/table";
 import { Trash2 } from "lucide-react";
 import { SearchSelect } from "@/components/SearchSelect";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, TextField } from "../components/ui";
 import { InlineError, TextAreaField } from "./parts";
 import type { WorkExt } from "../lib/types-research";
@@ -84,7 +85,13 @@ function EntryCard({ e, onProfessor, onChanged, onError }: { e: LibraryEntry; on
       <PdfControl paperId={e.paper_id} hasPdf={Boolean((e.paper as WorkExt).has_pdf)} size={(e.paper as WorkExt).pdf_size} onChanged={onChanged} />
       <div className="mt-3 flex flex-wrap gap-2">
         <Button disabled={!dirty} onClick={() => void save()}>Save changes</Button>
-        <Button variant="danger" onClick={() => void remove()}><Trash2 aria-hidden="true" />Remove from collection</Button>
+        <ConfirmDialog
+          trigger={<Button variant="danger"><Trash2 aria-hidden="true" />Remove from collection</Button>}
+          title="Remove from collection?"
+          description={`"${e.paper.title}" will be removed from this collection, with its tags and notes.`}
+          confirmLabel="Remove"
+          onConfirm={() => void remove()}
+        />
       </div>
      </Card>
     </li>

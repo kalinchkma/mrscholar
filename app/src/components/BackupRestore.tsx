@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch } from "../lib/api";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { restoreErrorMessage, type RestoreResult } from "../lib/research";
 import { Button, Card } from "./ui";
 import { DownloadButton } from "./DownloadButton";
@@ -68,15 +69,15 @@ export function BackupRestore({ onRestored }: { onRestored: () => void }) {
           onChange={(e) => choose(e.target.files?.[0] ?? null)}
         />
         {file && (
-          <div role="alertdialog" aria-labelledby="restore-title" aria-describedby="restore-desc" className="mt-3 rounded-md border border-danger p-3">
-            <p id="restore-title" className="font-semibold text-danger">Replace all current data?</p>
-            <p id="restore-desc" className="mt-1 text-sm">
-              Restoring <strong className="break-all">{file.name}</strong> replaces everything MrScholar has now with the contents of that file. A safety copy of the current data is kept next to the database, but this cannot be undone from the app.
-            </p>
-            <div className="mt-2 flex gap-2">
-              <Button variant="danger" disabled={busy} onClick={() => void restore()}>{busy ? "Restoring..." : "Yes, replace my data"}</Button>
-              <Button disabled={busy} onClick={() => { choose(null); if (input.current) input.current.value = ""; }}>Cancel</Button>
-            </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <ConfirmDialog
+              trigger={<Button variant="danger" disabled={busy}>{busy ? "Restoring..." : "Restore from this file"}</Button>}
+              title="Replace all current data?"
+              description={<>Restoring <strong className="break-all">{file.name}</strong> replaces everything MrScholar has now with the contents of that file. A safety copy of the current data is kept next to the database, but this cannot be undone from the app.</>}
+              confirmLabel="Replace my data"
+              onConfirm={() => void restore()}
+            />
+            <Button disabled={busy} onClick={() => { choose(null); if (input.current) input.current.value = ""; }}>Cancel</Button>
           </div>
         )}
         {error && <p role="alert" className="mt-2 text-danger">{error}</p>}

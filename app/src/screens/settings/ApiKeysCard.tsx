@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { deleteSecret, isSecretSet, setSecret, type SecretName } from "../../lib/secrets";
 import { inTauri } from "../../lib/tauri";
 
@@ -88,7 +89,13 @@ function KeyRow({ name, title, recommended, help, desktop, onChanged }: (typeof 
               onChange={(e) => setValue(e.target.value)}
             />
             <Button type="submit" disabled={busy || !value.trim()}>Save</Button>
-            <Button type="button" variant="outline" disabled={busy || !isSet} onClick={() => void run(() => deleteSecret(name), false)}>Remove</Button>
+            <ConfirmDialog
+              trigger={<Button type="button" variant="destructive" disabled={busy || !isSet}>Remove</Button>}
+              title="Remove this key?"
+              description="The saved key is deleted from this computer. Features that need it stop working until you add one again."
+              confirmLabel="Remove key"
+              onConfirm={() => void run(() => deleteSecret(name), false)}
+            />
           </div>
           <div aria-live="polite">
             {done && <p role="status" className="text-sm">{done}</p>}

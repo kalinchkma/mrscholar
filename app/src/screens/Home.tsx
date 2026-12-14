@@ -5,7 +5,8 @@ import type { Opportunity, Page, Webinar } from "../lib/types";
 import { OpportunityCard } from "../components/OpportunityCard";
 import { SafeLink } from "../components/SafeLink";
 import { AutomationCard } from "./home/AutomationCard";
-import { Button, Card, Empty, ErrorBox, Loading, PageTitle } from "../components/ui";
+import { Button, Card, Empty, ErrorBox, Loading } from "../components/ui";
+import { PageHeader } from "../components/PageHeader";
 
 function Feed({ title, path, onOpen, emptyText }: { title: string; path: string; onOpen: (id: number) => void; emptyText: string }) {
   const q = useApiQuery<Page<Opportunity>>(path);
@@ -34,7 +35,7 @@ export function Home({ filters, onOpen, onBrowse }: { filters: OppFilters; onOpe
   const webinars = useApiQuery<Page<Webinar>>(`/webinars?limit=5&starts_from=${encodeURIComponent(new Date().toISOString())}`);
   return (
     <div>
-      <PageTitle actions={<Button onClick={onBrowse}>Browse all opportunities</Button>}>Home</PageTitle>
+      <PageHeader eyebrow="Your overview" title="Home" actions={<Button onClick={onBrowse}>Browse all opportunities</Button>} />
       <AutomationCard />
       <Feed title="Closing soon" path={`/opportunities/closing-soon?${filtersToQuery({ ...base, sort: "deadline" }, { days: 14, limit: 6 })}`} onOpen={onOpen} emptyText="Nothing closes in the next 14 days with your filters." />
       <Feed title="New this week" path={`/opportunities/new?${filtersToQuery({ ...base, sort: "newest" }, { days: 7, limit: 6 })}`} onOpen={onOpen} emptyText="No new opportunities this week with your filters." />
