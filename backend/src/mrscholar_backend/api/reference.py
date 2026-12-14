@@ -4,15 +4,72 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from sqlmodel import select
+from pydantic import AfterValidator, BaseModel
+from sqlalchemy import case, or_, text
+from sqlmodel import col, select
 
 from .. import schemas as s
 from ..models import Source, University, Webinar
+from . import multi as mu
 from .deps import Crud, PageDep, SessionDep, like_contains, make_page, paginate
 
 Str100 = Annotated[str | None, Query(max_length=100)]
 
 universities = APIRouter(prefix="/universities", tags=["universities"])
+
+
+class UniversityBrief(BaseModel):
+    id: int
+    name: str
+    country: str | None
+    city: str | None
+    tier: str | None
+
+
+def _like_pattern(needle: str) -> str:
+    esc = needle.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{esc}%"
+
+
+SearchText = Annotated[str | None, Query(max_length=100), AfterValidator(s._no_nul)]
+
+
+# Registered before Crud so "/search" is not captured by "/{item_id}".
+@universities.get("/search", response_model=list[UniversityBrief])
+def search_universities(
+    session: SessionDep,
+    q: SearchText = None,
+    country: Annotated[list[mu.CountryText] | None, mu.CAP] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+):
+    """Type-ahead search over name, city and aliases. ``q`` is a literal substring (``%`` and
+    ``_`` carry no wildcard meaning). ``country`` is repeatable (ISO code or name, OR-ed).
+    Best tiers first, then name."""
+    stmt = select(University).where(col(University.enabled).is_(True))
+    if q and q.strip():
+        needle = q.strip()
+        stmt = stmt.where(
+            or_(
+                like_contains(University.name, needle),
+                like_contains(University.city, needle),
+                text(
+                    "EXISTS (SELECT 1 FROM json_each(universities.aliases) "
+                    "WHERE lower(json_each.value) LIKE :alias_pat ESCAPE '\\')"
+                ).bindparams(alias_pat=_like_pattern(needle)),
+            )
+        )
+    if country:
+        stmt = stmt.where(col(University.country).in_(mu.country_values_loose(country)))
+    tier_rank = case(
+        (University.tier_overall == "top", 0), (University.tier_overall == "mid", 1), else_=2
+    )
+    rows = session.exec(stmt.order_by(tier_rank, University.name, University.id).limit(limit)).all()
+    return [
+        {"id": u.id, "name": u.name, "country": u.country, "city": u.city, "tier": u.tier_overall}
+        for u in rows
+    ]
+
+
 Crud(
     universities,
     model=University,

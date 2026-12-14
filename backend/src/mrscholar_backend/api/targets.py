@@ -3,16 +3,19 @@
 import json
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlmodel import col, select
 
 from ..collect.discovery.targets import (
+    AUTO_COUNT,
     MAX_TARGETS,
     TARGETS_SETTING,
+    auto_suggestion,
     effective_target_ids,
 )
 from ..models import AppSetting, University
+from . import multi as mu
 from .deps import SessionDep
 
 router = APIRouter(prefix="/targets", tags=["targets"])
@@ -56,6 +59,23 @@ def _out(session, ids: list[int], auto: bool) -> dict:
         ],
         "auto": auto,
     }
+
+
+@router.get("/universities/preview", response_model=TargetsOut)
+def preview_targets(
+    session: SessionDep,
+    countries: mu.CountryCodes = None,
+    fields: mu.IntIds = None,
+    subfields: mu.IntIds = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_TARGETS)] = AUTO_COUNT,
+):
+    """What the automatic selection would pick for these inputs. Nothing is saved.
+    Without ``countries`` the active interest profiles' countries are used, as in the real
+    automation. ``fields`` / ``subfields`` (vocab ids) rank universities with active
+    opportunities in those fields first."""
+    names = mu.field_names(fields, subfields)
+    ids = auto_suggestion(session, limit, countries, names or None)
+    return _out(session, ids, True)
 
 
 @router.get("/universities", response_model=TargetsOut)

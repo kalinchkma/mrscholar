@@ -1,14 +1,19 @@
 import { useEffect, useState } from "react";
 import { apiJson } from "../lib/api";
-import { splitList } from "../lib/format";
 import { jsonInit, useApiQuery } from "../lib/hooks";
 import { loadActiveInterest } from "../lib/onboarding";
 import { ACCEPTING_LABEL, discoverErrorMessage, dueCount } from "../lib/professors";
-import type { DiscoverIn, DiscoverOut, OutreachEmail, Page, Professor, UniversityFull } from "../lib/types";
+import { enumOptions, facetOptions, mergeOptions } from "../lib/choices";
+import { cleanCountries, discoverBody, EMPTY_PROFESSOR_FILTERS, professorQuery, type ProfessorFilters } from "../lib/peopleOptions";
+import { countryOptions, topicOptions } from "../lib/vocab";
+import { MultiSelect } from "@/components/MultiSelect";
+import { UniversityPicker } from "./professors/UniversityPicker";
+import { useProfessorFacets, useVocabData, useVocabOptions } from "./professors/useChoices";
+import type { DiscoverOut, OutreachEmail, Page, Professor } from "../lib/types";
 import { Info } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge, Button, Card, Empty, ErrorBox, Loading, SelectField, TextField } from "../components/ui";
+import { Badge, Button, Card, Empty, ErrorBox, Loading, TextField } from "../components/ui";
 import { InlineError, Note, PageHeader, PageShell } from "./parts";
 import { Outreach } from "./Outreach";
 import { ProfessorDetail } from "./ProfessorDetail";
@@ -42,44 +47,37 @@ export function Professors() {
 }
 
 function Directory({ onOpen }: { onOpen: (id: number) => void }) {
-  const [uniQuery, setUniQuery] = useState("");
-  const [uniSearch, setUniSearch] = useState("");
-  const [uniId, setUniId] = useState("");
-  const [topics, setTopics] = useState("");
-  const [q, setQ] = useState("");
+  const [uniIds, setUniIds] = useState<string[]>([]);
+  const [topics, setTopics] = useState<string[]>([]);
+  const [filters, setFilters] = useState<ProfessorFilters>(EMPTY_PROFESSOR_FILTERS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<DiscoverOut>();
-
-  useEffect(() => {
-    const t = setTimeout(() => setUniSearch(uniQuery.trim()), 250);
-    return () => clearTimeout(t);
-  }, [uniQuery]);
+  const facets = useProfessorFacets();
+  const vocab = useVocabData();
+  const vocabOpts = useVocabOptions();
+  const setF = <K extends keyof ProfessorFilters>(k: K, v: ProfessorFilters[K]) => setFilters((f) => ({ ...f, [k]: v }));
 
   useEffect(() => {
     let cancelled = false;
     loadActiveInterest()
-      .then((i) => !cancelled && i && setTopics((cur) => cur || i.topics.join(", ")))
-      .catch(() => undefined); // topics stay empty; the user can type them
+      .then((i) => !cancelled && i && setTopics((cur) => (cur.length ? cur : i.topics)))
+      .catch(() => undefined); // topics stay empty; the user can pick them
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const unis = useApiQuery<Page<UniversityFull>>(`/universities?limit=30&q=${encodeURIComponent(uniSearch)}`);
-  const params = new URLSearchParams({ limit: "50" });
-  if (uniId) params.set("university_id", uniId);
-  if (q.trim()) params.set("q", q.trim());
-  const list = useApiQuery<Page<Professor>>(`/professors?${params.toString()}`);
-
-  const topicList = splitList(topics);
+  const list = useApiQuery<Page<Professor>>(`/professors${professorQuery(filters)}`);
+  const topicChoices = mergeOptions(facetOptions(facets?.topics), vocab ? topicOptions(vocab) : []);
+  const discoverIn = discoverBody(uniIds, topics);
   async function discover() {
+    if (!discoverIn) return;
     setBusy(true);
     setError("");
     setResult(undefined);
     try {
-      const body: DiscoverIn = { university_id: Number(uniId), topics: topicList };
-      setResult(await apiJson<DiscoverOut>("/professors/discover", jsonInit("POST", body)));
+      setResult(await apiJson<DiscoverOut>("/professors/discover", jsonInit("POST", discoverIn)));
       list.reload();
     } catch (e) {
       setError(discoverErrorMessage(e));
@@ -91,20 +89,11 @@ function Directory({ onOpen }: { onOpen: (id: number) => void }) {
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <form role="search" aria-label="Find professors" className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (uniId && topicList.length && !busy) void discover(); }}>
-          <TextField label="Search universities" value={uniQuery} onChange={setUniQuery} placeholder="Name of a university" />
-          <SelectField
-            label="University"
-            value={uniId}
-            onChange={setUniId}
-            any="Choose a university"
-            options={(unis.data?.items ?? []).map((u) => ({ value: String(u.id), label: u.country ? `${u.name} (${u.country})` : u.name }))}
-          />
-          <div className="sm:col-span-2">
-            <TextField label="Research topics" value={topics} onChange={setTopics} hint="Separate topics with commas. Filled from your interests." />
-          </div>
+        <form role="search" aria-label="Find professors" className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (discoverIn && !busy) void discover(); }}>
+          <UniversityPicker label="University" value={uniIds} onChange={setUniIds} max={1} />
+          <MultiSelect label="Research topics" options={topicChoices} value={topics} onChange={setTopics} allowCustom placeholder="Search or add topics..." />
           <div className="flex items-center gap-3 sm:col-span-2">
-            <Button type="submit" variant="primary" disabled={!uniId || !topicList.length || busy}>{busy ? "Searching, this can take a minute..." : "Find professors"}</Button>
+            <Button type="submit" variant="primary" disabled={!discoverIn || busy}>{busy ? "Searching, this can take a minute..." : "Find professors"}</Button>
             {busy && <span role="status" className="text-sm text-muted">Asking OpenAlex for authors and papers...</span>}
           </div>
           {error && <div className="sm:col-span-2"><InlineError>{error}</InlineError></div>}
@@ -112,7 +101,17 @@ function Directory({ onOpen }: { onOpen: (id: number) => void }) {
         </form>
       </Card>
 
-      <TextField label="Filter the list by name" value={q} onChange={setQ} />
+      <Card>
+        <form aria-label="Filter professors" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" onSubmit={(e) => e.preventDefault()}>
+          <MultiSelect label="Country" options={mergeOptions(vocab ? countryOptions(vocab) : [], facetOptions(facets?.countries))} value={filters.countries} onChange={(v) => setF("countries", cleanCountries(v))} placeholder="Any country" />
+          <UniversityPicker label="University filter" value={filters.universityIds} onChange={(v) => setF("universityIds", v)} extra={facetOptions(facets?.universities)} />
+          <MultiSelect label="Topic" options={topicChoices} value={filters.topics} onChange={(v) => setF("topics", v)} allowCustom placeholder="Any topic" />
+          <MultiSelect label="Taking students" options={enumOptions(vocabOpts?.accepting_statuses ?? Object.keys(ACCEPTING_LABEL))} value={filters.accepting} onChange={(v) => setF("accepting", v)} placeholder="Any status" />
+          <MultiSelect label="Position" options={facetOptions(facets?.positions)} value={filters.positions} onChange={(v) => setF("positions", v)} allowCustom placeholder="Any position" />
+          <TextField label="Filter the list by name" value={filters.q} onChange={(v) => setF("q", v)} />
+        </form>
+      </Card>
+
       {list.loading ? <Loading what="Loading professors" /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data?.items.length ? (
         <Empty>No professors yet. Choose a university and press "Find professors".</Empty>
       ) : (

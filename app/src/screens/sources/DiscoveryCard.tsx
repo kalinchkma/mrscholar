@@ -37,7 +37,7 @@ export function DiscoveryCard({ onStarted }: { onStarted: () => void }) {
         <CardTitle className="text-lg">Discover university pages</CardTitle>
         <CardDescription className="text-muted">Looks for scholarship and research pages on your target universities' websites and adds them as sources.</CardDescription>
         <CardAction>
-          <Button variant="gold" disabled={busy} onClick={() => void run()}>
+          <Button disabled={busy} onClick={() => void run()}>
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
             Discover university pages now
           </Button>

@@ -424,6 +424,7 @@ class InterestProfile(SQLModel, table=True):
         default="partial_ok",
         sa_column=Column(Text, nullable=False, server_default=text("'partial_ok'")),
     )
+    funding_types: list[str] = jlist()
     free_only: bool = flag(False)
     countries: list[str] = jlist()
     tiers: list[str] = jlist()

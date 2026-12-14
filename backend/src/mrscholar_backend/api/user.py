@@ -109,6 +109,21 @@ def put_profile(body: s.ProfileIn, session: SessionDep):
 
 
 interest_profiles = APIRouter(prefix="/interest-profiles", tags=["interest-profiles"])
+
+
+def _sync_funding_patch(patch: dict) -> dict:
+    """Keep funding_need and funding_types in step when a PATCH sets only one of them."""
+    out = dict(patch)
+    if "funding_types" in out and "funding_need" not in out:
+        if isinstance(out["funding_types"], list) and out["funding_types"]:
+            out["funding_need"] = s.funding_need_for([str(v) for v in out["funding_types"]])
+    elif "funding_need" in out and "funding_types" not in out:
+        types = s.NEED_TO_FUNDING_TYPES.get(str(out["funding_need"]))
+        if types is not None:
+            out["funding_types"] = list(types)
+    return out
+
+
 Crud(
     interest_profiles,
     model=InterestProfile,
@@ -117,7 +132,7 @@ Crud(
     read=s.InterestProfileRead,
     path="",
     what="interest profile",
-).register()
+).register(normalize_patch=_sync_funding_patch)
 
 
 @interest_profiles.get("", response_model=s.Page[s.InterestProfileRead])

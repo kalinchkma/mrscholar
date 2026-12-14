@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApiQuery } from "../lib/hooks";
-import { countActiveFilters, EMPTY_FILTERS, filtersToQuery, type OppFilters } from "../lib/filters";
-import { FUNDING_TYPE_OPTIONS, TIER_OPTIONS, TYPE_OPTIONS, VERIFICATION_OPTIONS } from "../lib/options";
+import { countActiveFilters, EMPTY_FILTERS, filtersToQuery, resolveFilters, type OppFilters } from "../lib/filters";
+import { VERIFICATION_OPTIONS } from "../lib/options";
 import type { Opportunity, Page, University } from "../lib/types";
 import { DownloadButton } from "../components/DownloadButton";
+import { MultiSelect } from "../components/MultiSelect";
 import { Button, Card, CheckField, Empty, ErrorBox, Loading, Pager, SelectField, TextField } from "../components/ui";
+import { useOppOptions } from "./opportunities/useOppOptions";
 import { OppListCard, PageShell as PageBox, PageHeader } from "./parts";
 
 const LIMIT = 25;
@@ -28,6 +30,14 @@ export function Opportunities({
   const list = useApiQuery<Page<Opportunity>>(`/opportunities?${filtersToQuery(filters, { limit: LIMIT, offset })}`);
   const unis = useApiQuery<Page<University>>("/universities?limit=200");
   const active = countActiveFilters(filters);
+  const opts = useOppOptions();
+
+  // Interest defaults hold field/country names; turn them into vocab ids / ISO codes once the vocabulary is known.
+  useEffect(() => {
+    if (!opts.vocab) return;
+    const next = resolveFilters(filters, opts.vocab);
+    if (next !== filters) setFilters(next);
+  }, [opts.vocab, filters, setFilters]);
 
   return (
     <PageBox>
@@ -39,11 +49,14 @@ export function Opportunities({
       <form role="search" aria-label="Filter opportunities" onSubmit={(e) => e.preventDefault()}>
         <Card className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <TextField label="Search" value={filters.q} onChange={(v) => set("q", v)} placeholder="Title, university, topic" />
-          <SelectField label="Type" value={filters.type} onChange={(v) => set("type", v as OppFilters["type"])} options={TYPE_OPTIONS} />
-          <TextField label="Field" value={filters.field} onChange={(v) => set("field", v)} />
-          <TextField label="Country" value={filters.country} onChange={(v) => set("country", v)} />
-          <SelectField label="Funding" value={filters.funding_type} onChange={(v) => set("funding_type", v as OppFilters["funding_type"])} options={FUNDING_TYPE_OPTIONS} />
-          <SelectField label="University tier" value={filters.tier} onChange={(v) => set("tier", v as OppFilters["tier"])} options={TIER_OPTIONS} />
+          <MultiSelect label="Type" options={opts.types} value={filters.types} onChange={(v) => set("types", v)} placeholder="Any type" />
+          <MultiSelect label="Field" options={opts.fields} value={filters.fields} onChange={(v) => set("fields", v)} placeholder="Any field" />
+          <MultiSelect label="Country" options={opts.countries} value={filters.countries} onChange={(v) => set("countries", v)} placeholder="Any country" />
+          <MultiSelect label="Funding" options={opts.fundingTypes} value={filters.funding_types} onChange={(v) => set("funding_types", v)} placeholder="Any funding" />
+          <MultiSelect label="Degree level" options={opts.degreeLevels} value={filters.degree_levels} onChange={(v) => set("degree_levels", v)} allowCustom placeholder="Any level" />
+          <MultiSelect label="University tier" options={opts.tiers} value={filters.tiers} onChange={(v) => set("tiers", v)} placeholder="Any tier" />
+          <MultiSelect label="Status" options={opts.statuses} value={filters.statuses} onChange={(v) => set("statuses", v)} placeholder="Any status" />
+          <MultiSelect label="Source" options={opts.sources} value={filters.source_ids} onChange={(v) => set("source_ids", v)} placeholder="Any source" />
           <SelectField
             label="University"
             value={filters.university_id}

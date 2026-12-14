@@ -3,6 +3,11 @@ import { apiJson } from "../lib/api";
 import { formatDate, formatDateTime, label } from "../lib/format";
 import { jsonInit, useApiQuery } from "../lib/hooks";
 import { ACCEPTING_LABEL, scanErrorMessage } from "../lib/professors";
+import { enumOptions, facetOptions, mergeOptions } from "../lib/choices";
+import { professorPatchBody } from "../lib/peopleOptions";
+import { topicOptions } from "../lib/vocab";
+import { MultiSelect } from "@/components/MultiSelect";
+import { useProfessorFacets, useVocabData, useVocabOptions } from "./professors/useChoices";
 import type { DraftOut, OutreachEmail, Page, Paper, Professor, ScanOut, Signal } from "../lib/types";
 import { DraftStarter, EmailEditor } from "../components/EmailDraft";
 import { SafeLink } from "../components/SafeLink";
@@ -130,16 +135,22 @@ function Body({ professor, reload, onBack }: { professor: Professor; reload: () 
 function ContactForm({ professor, onSaved }: { professor: Professor; onSaved: () => void }) {
   const [email, setEmail] = useState(professor.email ?? "");
   const [labUrl, setLabUrl] = useState(professor.lab_url ?? "");
+  const [position, setPosition] = useState<string[]>(professor.position ? [professor.position] : []);
+  const [accepting, setAccepting] = useState<string[]>([professor.accepting_status]);
+  const [topics, setTopics] = useState<string[]>(professor.topics);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error>();
   const [note, setNote] = useState("");
+  const facets = useProfessorFacets();
+  const vocab = useVocabData();
+  const vocabOpts = useVocabOptions();
 
   async function save() {
     setBusy(true);
     setError(undefined);
     setNote("");
     try {
-      await apiJson<Professor>(`/professors/${professor.id}`, jsonInit("PATCH", { email: email.trim() || null, lab_url: labUrl.trim() || null }));
+      await apiJson<Professor>(`/professors/${professor.id}`, jsonInit("PATCH", professorPatchBody({ email, labUrl, position, accepting, topics })));
       setNote("Saved.");
       onSaved();
     } catch (e) {
@@ -153,6 +164,11 @@ function ContactForm({ professor, onSaved }: { professor: Professor; onSaved: ()
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <TextField label="Email (only if public)" type="email" value={email} onChange={setEmail} />
         <TextField label="Lab page URL" value={labUrl} onChange={setLabUrl} hint="Starts with http:// or https://" />
+        <MultiSelect label="Position" options={facetOptions(facets?.positions)} value={position} onChange={setPosition} max={1} allowCustom placeholder="Choose or type a position" />
+        <MultiSelect label="Taking students" options={enumOptions(vocabOpts?.accepting_statuses ?? Object.keys(ACCEPTING_LABEL))} value={accepting} onChange={setAccepting} max={1} placeholder="Choose a status" />
+        <div className="sm:col-span-2">
+          <MultiSelect label="Research topics" options={mergeOptions(facetOptions(facets?.topics), vocab ? topicOptions(vocab) : [])} value={topics} onChange={setTopics} allowCustom placeholder="Search or add topics..." />
+        </div>
         <div className="flex items-center gap-3 sm:col-span-2">
           <Button type="submit" disabled={busy}>Save contact details</Button>
           {professor.lab_url && <SafeLink href={professor.lab_url}>Open lab page</SafeLink>}

@@ -7,9 +7,15 @@ import type { Trend, TrendRefreshOut } from "../../lib/types-research";
 import { TrendingUp } from "lucide-react";
 import { Button, Card, Empty, ErrorBox, Loading } from "../../components/ui";
 import { InlineError } from "../parts";
+import { MultiSelect } from "@/components/MultiSelect";
+import { buildQuery } from "../../lib/choices";
+import { cleanFieldIds, fieldIdOptions } from "../../lib/peopleOptions";
+import { useVocabData } from "../professors/useChoices";
 
 export function TrendsPanel() {
-  const trends = useApiQuery<Trend[]>("/trends?limit=30");
+  const vocab = useVocabData();
+  const [fieldIds, setFieldIds] = useState<string[]>([]);
+  const trends = useApiQuery<Trend[]>(`/trends${buildQuery({ limit: 30, field_ids: cleanFieldIds(fieldIds) })}`);
   const [running, setRunning] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -17,7 +23,7 @@ export function TrendsPanel() {
     setRunning(true);
     setMsg(null);
     try {
-      const r = await apiJson<TrendRefreshOut>("/trends/refresh", jsonInit("POST", {}));
+      const r = await apiJson<TrendRefreshOut>("/trends/refresh", jsonInit("POST", { field_ids: cleanFieldIds(fieldIds, 10) }));
       setMsg({ ok: r.status !== "error", text: trendRefreshMessage(r) });
       trends.reload();
     } catch (e) {
@@ -37,6 +43,9 @@ export function TrendsPanel() {
             <p className="text-sm text-muted">Year-over-year growth in published works, from OpenAlex topic counts.</p>
           </div>
           <Button variant="primary" disabled={running} aria-busy={running} onClick={() => void refresh()}>{running ? "Refreshing..." : "Refresh trends"}</Button>
+        </div>
+        <div className="mt-3 max-w-md">
+          <MultiSelect label="Fields" options={fieldIdOptions(vocab)} value={fieldIds} onChange={setFieldIds} max={10} placeholder="Your interest fields" />
         </div>
         <div aria-live="polite">
           {msg && (msg.ok ? <p role="status" className="mt-2 text-sm text-success">{msg.text}</p> : <InlineError className="mt-2">{msg.text}</InlineError>)}

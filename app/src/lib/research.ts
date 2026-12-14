@@ -111,8 +111,10 @@ export interface SearchForm {
   open_access: boolean;
   min_citations: string;
   sort: string;
+  /** OpenAlex field ids (digit strings). Anything else is dropped from the body. */
+  field_ids: string[];
 }
-export const EMPTY_SEARCH: SearchForm = { q: "", year_from: "", year_to: "", open_access: false, min_citations: "", sort: "relevance" };
+export const EMPTY_SEARCH: SearchForm = { q: "", year_from: "", year_to: "", open_access: false, min_citations: "", sort: "relevance", field_ids: [] };
 
 const intOrUndef = (v: string): number | undefined => {
   const t = v.trim();
@@ -129,6 +131,8 @@ export function buildSearchBody(f: SearchForm, page = 1, limit = 25): Record<str
   if (to !== undefined) body.year_to = to;
   if (min !== undefined) body.min_citations = min;
   if (f.open_access) body.open_access = true;
+  const ids = [...new Set(f.field_ids.filter((x) => /^[0-9]{1,5}$/.test(x)))].slice(0, 50);
+  if (ids.length) body.field_ids = ids;
   return body;
 }
 

@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { apiJson } from "../lib/api";
 import { useApiQuery, jsonInit } from "../lib/hooks";
-import { fundingNeedFromTypes, typesFromFundingNeed } from "../lib/vocab";
-import type { InterestProfile, InterestProfileIn, Page, Profile as ProfileT, ProfileIn } from "../lib/types";
+import { MultiSelect } from "@/components/MultiSelect";
+import { englishTestOf, fundingTypesOf, nationalityOptions, stringOptions, withEnglishTest, type InterestWithFunding } from "../lib/profileOptions";
+import { useVocabOptions } from "./onboarding/hooks";
+import type { Page, Profile as ProfileT, ProfileIn } from "../lib/types";
 import { ErrorBox, Loading, PageTitle } from "../components/ui";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -23,7 +25,17 @@ function Field({ id, label, value, onChange, type, hint }: { id: string; label: 
   );
 }
 
+const yearOptions = (current: string) => {
+  const y = new Date().getFullYear();
+  return [current, ...Array.from({ length: 8 }, (_, i) => String(y + i))].filter((v, i, a) => v !== "" && a.indexOf(v) === i).map((v) => ({ value: v, label: v }));
+};
+const single = (v: string[]): string => v[v.length - 1] ?? "";
+
 function ProfileForm({ initial, onSaved }: { initial: ProfileT; onSaved: () => void }) {
+  const vocab = useVocab();
+  const vo = useVocabOptions();
+  const tests = vo?.english_tests ?? ["IELTS", "TOEFL", "Duolingo", "PTE", "Cambridge", "GRE"];
+  const [eng, setEng] = useState(() => englishTestOf(initial.tests, tests));
   const [f, setF] = useState({
     nationality: initial.nationality ?? "",
     degree: initial.degree ?? "",
@@ -47,7 +59,7 @@ function ProfileForm({ initial, onSaved }: { initial: ProfileT; onSaved: () => v
       experience_years: num(f.experience_years),
       experience_notes: f.experience_notes.trim() || null,
       start_year: num(f.start_year),
-      tests: initial.tests,
+      tests: withEnglishTest(initial.tests, tests, eng.test, eng.score),
     };
     try {
       await apiJson<ProfileT>("/profile", jsonInit("PUT", body));
@@ -61,15 +73,17 @@ function ProfileForm({ initial, onSaved }: { initial: ProfileT; onSaved: () => v
   return (
     <form onSubmit={save}>
       <Card className="grid gap-3 border-line p-4 shadow-sm sm:grid-cols-2">
-        <Field id="pf-nat" label="Nationality" value={f.nationality} onChange={set("nationality")} />
-        <Field id="pf-degree" label="Current degree" value={f.degree} onChange={set("degree")} />
+        <MultiSelect label="Nationality" options={nationalityOptions(vocab)} value={f.nationality ? [f.nationality] : []} onChange={(v) => set("nationality")(single(v))} max={1} allowCustom placeholder="Search countries..." />
+        <MultiSelect label="Current degree" options={stringOptions(vo?.degree_levels)} value={f.degree ? [f.degree] : []} onChange={(v) => set("degree")(single(v))} max={1} allowCustom placeholder="Search degrees..." />
+        <MultiSelect label="English test" options={stringOptions(tests)} value={eng.test ? [eng.test] : []} onChange={(v) => setEng({ ...eng, test: single(v) })} max={1} placeholder="Search tests..." />
+        <Field id="pf-eng-score" label="English test score" type="number" value={eng.score} onChange={(score) => setEng({ ...eng, score })} />
         <Field id="pf-cgpa" label="CGPA" type="number" value={f.cgpa} onChange={set("cgpa")} />
         <Field id="pf-scale" label="CGPA scale" type="number" value={f.cgpa_scale} onChange={set("cgpa_scale")} hint="For example 4 or 5 or 10" />
         <Field id="pf-years" label="Years of experience" type="number" value={f.experience_years} onChange={set("experience_years")} />
-        <Field id="pf-start" label="Planned start year" type="number" value={f.start_year} onChange={set("start_year")} />
+        <MultiSelect label="Planned start year" options={yearOptions(f.start_year)} value={f.start_year ? [f.start_year] : []} onChange={(v) => set("start_year")(single(v))} max={1} allowCustom placeholder="Search years..." />
         <div className="sm:col-span-2"><Field id="pf-notes" label="Experience notes" value={f.experience_notes} onChange={set("experience_notes")} /></div>
         <div className="flex items-center gap-3 sm:col-span-2">
-          <Button type="submit" variant="gold" disabled={state === "saving"}>Save profile</Button>
+          <Button type="submit" disabled={state === "saving"}>Save profile</Button>
           {state === "saved" && <span role="status" className="text-success">Saved</span>}
         </div>
         {state instanceof Error && <div className="sm:col-span-2"><ErrorBox error={state} /></div>}
@@ -78,14 +92,15 @@ function ProfileForm({ initial, onSaved }: { initial: ProfileT; onSaved: () => v
   );
 }
 
-function InterestForm({ initial, onSaved }: { initial: InterestProfile | null; onSaved: () => void }) {
+function InterestForm({ initial, onSaved }: { initial: InterestWithFunding | null; onSaved: () => void }) {
   const vocab = useVocab();
   const [draft, setDraft] = useState<InterestDraft>({
     types: initial?.opportunity_types ?? [],
     fields: initial?.fields ?? [],
     topics: initial?.topics ?? [],
     countries: initial?.countries ?? [],
-    fundingTypes: typesFromFundingNeed(initial?.funding_need),
+    fundingTypes: fundingTypesOf(initial),
+    tiers: initial?.tiers ?? [],
     freeOnly: initial?.free_only ?? false,
   });
   const [state, setState] = useState<"idle" | "saving" | "saved" | Error>("idle");
@@ -93,16 +108,16 @@ function InterestForm({ initial, onSaved }: { initial: InterestProfile | null; o
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setState("saving");
-    const body: InterestProfileIn = {
+    const body = {
       name: initial?.name ?? "My interests",
       active: true,
       countries: draft.countries,
       fields: draft.fields,
       topics: draft.topics,
       opportunity_types: draft.types,
-      tiers: initial?.tiers ?? [],
+      tiers: draft.tiers,
       free_only: draft.freeOnly,
-      funding_need: fundingNeedFromTypes(draft.fundingTypes),
+      funding_types: draft.fundingTypes,
     };
     try {
       if (initial) await apiJson(`/interest-profiles/${initial.id}`, jsonInit("PATCH", body));
@@ -119,7 +134,7 @@ function InterestForm({ initial, onSaved }: { initial: InterestProfile | null; o
       <Card className="flex flex-col gap-3 border-line p-4 shadow-sm">
         <InterestFields vocab={vocab} value={draft} onChange={(v) => { setDraft(v); if (state === "saved") setState("idle"); }} />
         <div className="flex items-center gap-3">
-          <Button type="submit" variant="gold" disabled={state === "saving"}>Save interests</Button>
+          <Button type="submit" disabled={state === "saving"}>Save interests</Button>
           {state === "saved" && <span role="status" className="text-success">Saved. Your feed filters use these now.</span>}
         </div>
         {state instanceof Error && <ErrorBox error={state} />}
@@ -130,7 +145,7 @@ function InterestForm({ initial, onSaved }: { initial: InterestProfile | null; o
 
 export function ProfileScreen({ onInterestChanged }: { onInterestChanged: () => void }) {
   const profile = useApiQuery<ProfileT>("/profile");
-  const ips = useApiQuery<Page<InterestProfile>>("/interest-profiles?active=true&limit=1");
+  const ips = useApiQuery<Page<InterestWithFunding>>("/interest-profiles?active=true&limit=1");
   return (
     <div>
       <PageTitle>Profile</PageTitle>

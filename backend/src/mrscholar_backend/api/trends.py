@@ -48,9 +48,12 @@ def list_trends(
     session: SessionDep,
     field_id: Annotated[str | None, Query(pattern=r"^[0-9]{1,5}$")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    field_ids: Annotated[list[FieldId] | None, Query(max_length=50)] = None,
 ):
-    """Top growing topics from the cache (newest year with a growth figure per field)."""
-    return tr.top_growing(session, field_id, limit)
+    """Top growing topics from the cache (newest year with a growth figure per field).
+    ``field_id`` and the repeatable ``field_ids`` are OR-ed together."""
+    wanted = list(dict.fromkeys([*([field_id] if field_id else []), *(field_ids or [])]))
+    return tr.top_growing(session, wanted or None, limit)
 
 
 def _client(request: Request, max_requests: int | None) -> tr.BudgetedClient:

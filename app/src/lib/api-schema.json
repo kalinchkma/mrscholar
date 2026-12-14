@@ -979,6 +979,35 @@
         "title": "DraftOut",
         "type": "object"
       },
+      "FacetValue": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "count"
+        ],
+        "title": "FacetValue",
+        "type": "object"
+      },
       "FailingSource": {
         "properties": {
           "fail_count": {
@@ -1290,6 +1319,15 @@
             "$ref": "#/components/schemas/FundingNeed",
             "default": "partial_ok"
           },
+          "funding_types": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FundingType"
+            },
+            "maxItems": 20,
+            "title": "Funding Types",
+            "type": "array"
+          },
           "name": {
             "maxLength": 300,
             "minLength": 1,
@@ -1401,6 +1439,21 @@
               }
             ]
           },
+          "funding_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FundingType"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Funding Types"
+          },
           "name": {
             "anyOf": [
               {
@@ -1503,6 +1556,15 @@
           "funding_need": {
             "$ref": "#/components/schemas/FundingNeed",
             "default": "partial_ok"
+          },
+          "funding_types": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FundingType"
+            },
+            "maxItems": 20,
+            "title": "Funding Types",
+            "type": "array"
           },
           "id": {
             "title": "Id",
@@ -1893,6 +1955,62 @@
           }
         },
         "title": "MembershipPatch",
+        "type": "object"
+      },
+      "OpportunityFacets": {
+        "properties": {
+          "countries": {
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
+          "degree_levels": {
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "title": "Degree Levels",
+            "type": "array"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "funding_types": {
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "title": "Funding Types",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "types",
+          "countries",
+          "fields",
+          "funding_types",
+          "degree_levels",
+          "sources"
+        ],
+        "title": "OpportunityFacets",
         "type": "object"
       },
       "OpportunityPatch": {
@@ -2784,6 +2902,127 @@
           "type"
         ],
         "title": "OpportunityWrite",
+        "type": "object"
+      },
+      "OptionsOut": {
+        "description": "Every enumerated value a picker can offer (all lists of strings).",
+        "properties": {
+          "accepting_statuses": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Accepting Statuses",
+            "type": "array"
+          },
+          "application_stages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Application Stages",
+            "type": "array"
+          },
+          "degree_levels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Degree Levels",
+            "type": "array"
+          },
+          "english_tests": {
+            "items": {
+              "type": "string"
+            },
+            "title": "English Tests",
+            "type": "array"
+          },
+          "funding_needs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Funding Needs",
+            "type": "array"
+          },
+          "funding_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Funding Types",
+            "type": "array"
+          },
+          "opportunity_statuses": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Opportunity Statuses",
+            "type": "array"
+          },
+          "opportunity_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Opportunity Types",
+            "type": "array"
+          },
+          "outreach_statuses": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Outreach Statuses",
+            "type": "array"
+          },
+          "source_categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Categories",
+            "type": "array"
+          },
+          "source_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Kinds",
+            "type": "array"
+          },
+          "template_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Template Kinds",
+            "type": "array"
+          },
+          "tiers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tiers",
+            "type": "array"
+          },
+          "verifications": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Verifications",
+            "type": "array"
+          }
+        },
+        "required": [
+          "opportunity_types",
+          "funding_types",
+          "degree_levels",
+          "english_tests",
+          "opportunity_statuses",
+          "verifications",
+          "tiers",
+          "accepting_statuses",
+          "application_stages",
+          "funding_needs",
+          "outreach_statuses",
+          "template_kinds",
+          "source_kinds",
+          "source_categories"
+        ],
+        "title": "OptionsOut",
         "type": "object"
       },
       "OutreachIn": {
@@ -4109,6 +4348,54 @@
         "title": "PdfInfo",
         "type": "object"
       },
+      "ProfessorFacets": {
+        "properties": {
+          "accepting_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "title": "Accepting Statuses",
+            "type": "array"
+          },
+          "countries": {
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "title": "Topics",
+            "type": "array"
+          },
+          "universities": {
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "title": "Universities",
+            "type": "array"
+          }
+        },
+        "required": [
+          "countries",
+          "universities",
+          "topics",
+          "accepting_statuses",
+          "positions"
+        ],
+        "title": "ProfessorFacets",
+        "type": "object"
+      },
       "ProfessorIn": {
         "additionalProperties": false,
         "properties": {
@@ -5297,6 +5584,16 @@
               }
             ],
             "title": "Author"
+          },
+          "field_ids": {
+            "default": [],
+            "items": {
+              "pattern": "^[0-9]{1,5}$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Field Ids",
+            "type": "array"
           },
           "limit": {
             "default": 25,
@@ -8639,6 +8936,217 @@
               "title": "Sort",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/OpportunityType"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Types"
+            }
+          },
+          {
+            "in": "query",
+            "name": "funding_types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/FundingType"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Funding Types"
+            }
+          },
+          {
+            "in": "query",
+            "name": "countries",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[A-Za-z]{2}$",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Countries"
+            }
+          },
+          {
+            "in": "query",
+            "name": "field_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Field Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subfield_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subfield Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "degree_levels",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Degree Levels"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "university_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "University Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tiers",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/Tier"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tiers"
+            }
+          },
+          {
+            "in": "query",
+            "name": "statuses",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/OpportunityStatus"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Statuses"
+            }
           }
         ],
         "responses": {
@@ -8664,6 +9172,100 @@
         "summary": "Export Opportunities Csv",
         "tags": [
           "export"
+        ]
+      }
+    },
+    "/facets/opportunities": {
+      "get": {
+        "operationId": "opportunity_facets_facets_opportunities_get",
+        "parameters": [
+          {
+            "description": "Max values per facet",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "description": "Max values per facet",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpportunityFacets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Opportunity Facets",
+        "tags": [
+          "facets"
+        ]
+      }
+    },
+    "/facets/professors": {
+      "get": {
+        "operationId": "professor_facets_facets_professors_get",
+        "parameters": [
+          {
+            "description": "Max values per facet",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "description": "Max values per facet",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessorFacets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Professor Facets",
+        "tags": [
+          "facets"
         ]
       }
     },
@@ -9944,6 +10546,217 @@
               "title": "Sort",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/OpportunityType"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Types"
+            }
+          },
+          {
+            "in": "query",
+            "name": "funding_types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/FundingType"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Funding Types"
+            }
+          },
+          {
+            "in": "query",
+            "name": "countries",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[A-Za-z]{2}$",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Countries"
+            }
+          },
+          {
+            "in": "query",
+            "name": "field_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Field Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subfield_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subfield Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "degree_levels",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Degree Levels"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "university_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "University Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tiers",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/Tier"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tiers"
+            }
+          },
+          {
+            "in": "query",
+            "name": "statuses",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/OpportunityStatus"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Statuses"
+            }
           }
         ],
         "responses": {
@@ -10260,6 +11073,217 @@
               "title": "Sort",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/OpportunityType"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Types"
+            }
+          },
+          {
+            "in": "query",
+            "name": "funding_types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/FundingType"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Funding Types"
+            }
+          },
+          {
+            "in": "query",
+            "name": "countries",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[A-Za-z]{2}$",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Countries"
+            }
+          },
+          {
+            "in": "query",
+            "name": "field_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Field Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subfield_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subfield Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "degree_levels",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Degree Levels"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "university_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "University Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tiers",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/Tier"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tiers"
+            }
+          },
+          {
+            "in": "query",
+            "name": "statuses",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/OpportunityStatus"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Statuses"
+            }
           }
         ],
         "responses": {
@@ -10536,6 +11560,217 @@
               "pattern": "^(deadline|newest)$",
               "title": "Sort",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/OpportunityType"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Types"
+            }
+          },
+          {
+            "in": "query",
+            "name": "funding_types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/FundingType"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Funding Types"
+            }
+          },
+          {
+            "in": "query",
+            "name": "countries",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[A-Za-z]{2}$",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Countries"
+            }
+          },
+          {
+            "in": "query",
+            "name": "field_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Field Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subfield_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subfield Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "degree_levels",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Degree Levels"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "university_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "University Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tiers",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/Tier"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tiers"
+            }
+          },
+          {
+            "in": "query",
+            "name": "statuses",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/OpportunityStatus"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Statuses"
             }
           }
         ],
@@ -11595,6 +12830,113 @@
                 }
               ],
               "title": "Topic"
+            }
+          },
+          {
+            "in": "query",
+            "name": "countries",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[A-Za-z]{2}$",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Countries"
+            }
+          },
+          {
+            "in": "query",
+            "name": "university_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "University Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "topics",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topics"
+            }
+          },
+          {
+            "in": "query",
+            "name": "accepting_statuses",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/AcceptingStatus"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accepting Statuses"
+            }
+          },
+          {
+            "in": "query",
+            "name": "positions",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Positions"
             }
           },
           {
@@ -13389,6 +14731,117 @@
         ]
       }
     },
+    "/targets/universities/preview": {
+      "get": {
+        "description": "What the automatic selection would pick for these inputs. Nothing is saved.\nWithout ``countries`` the active interest profiles' countries are used, as in the real\nautomation. ``fields`` / ``subfields`` (vocab ids) rank universities with active\nopportunities in those fields first.",
+        "operationId": "preview_targets_targets_universities_preview_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "countries",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[A-Za-z]{2}$",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Countries"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fields"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subfields",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subfields"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Targets",
+        "tags": [
+          "targets"
+        ]
+      }
+    },
     "/templates": {
       "get": {
         "operationId": "list_templates_templates_get",
@@ -13628,7 +15081,7 @@
     },
     "/trends": {
       "get": {
-        "description": "Top growing topics from the cache (newest year with a growth figure per field).",
+        "description": "Top growing topics from the cache (newest year with a growth figure per field).\n``field_id`` and the repeatable ``field_ids`` are OR-ed together.",
         "operationId": "list_trends_trends_get",
         "parameters": [
           {
@@ -13658,6 +15111,27 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "field_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[0-9]{1,5}$",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Field Ids"
             }
           }
         ],
@@ -13897,6 +15371,95 @@
         ]
       }
     },
+    "/universities/search": {
+      "get": {
+        "description": "Type-ahead search over name, city and aliases. ``q`` is a literal substring (``%`` and\n``_`` carry no wildcard meaning). ``country`` is repeatable (ISO code or name, OR-ed).\nBest tiers first, then name.",
+        "operationId": "search_universities_universities_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "country",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UniversityBrief"
+                  },
+                  "title": "Response Search Universities Universities Search Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Universities",
+        "tags": [
+          "universities"
+        ]
+      }
+    },
     "/universities/{item_id}": {
       "delete": {
         "operationId": "delete_universities__item_id__delete",
@@ -14038,6 +15601,27 @@
           }
         },
         "summary": "Get Vocab",
+        "tags": [
+          "vocab"
+        ]
+      }
+    },
+    "/vocab/options": {
+      "get": {
+        "operationId": "get_options_vocab_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Options",
         "tags": [
           "vocab"
         ]

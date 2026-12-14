@@ -8,6 +8,9 @@ import {
   type CollectionInfo, type SearchForm, type SimilarOut,
 } from "../lib/research";
 import { Button, Card, CheckField, Empty, Loading, Pager, SelectField, TextField } from "../components/ui";
+import { MultiSelect } from "@/components/MultiSelect";
+import { fieldIdOptions } from "../lib/peopleOptions";
+import { useVocabData } from "./professors/useChoices";
 import { WorkCard } from "./ResearchWork";
 import { InlineError, TextAreaField } from "./parts";
 
@@ -22,6 +25,7 @@ export function SearchTab({ collections, onProfessor, onSaved, initialAuthor = "
   const sources = useApiQuery<SourceList>("/papers/search/sources");
   const [source, setSource] = useState<SourceChoice>("all");
   const [author, setAuthor] = useState(initialAuthor);
+  const vocab = useVocabData();
   const [form, setForm] = useState<SearchForm>(EMPTY_SEARCH);
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -56,6 +60,9 @@ export function SearchTab({ collections, onProfessor, onSaved, initialAuthor = "
           <div>
             <SelectField label="Source" value={source} onChange={(v) => setSource(v as SourceChoice)} any={null} options={sourceOptions(sources.data?.items)} />
             {unavailableSources(sources.data?.items).length > 0 && <p className="mt-1 text-xs text-muted">{unavailableSources(sources.data?.items).join(", ")} needs an API key and is off.</p>}
+          </div>
+          <div className="sm:col-span-2">
+            <MultiSelect label="Fields of study" options={fieldIdOptions(vocab)} value={form.field_ids} onChange={(v) => set("field_ids", v)} max={50} placeholder="Any field" />
           </div>
           <TextField label="Year from" type="number" value={form.year_from} onChange={(v) => set("year_from", v)} />
           <TextField label="Year to" type="number" value={form.year_to} onChange={(v) => set("year_to", v)} />

@@ -234,7 +234,7 @@ async def compute_trends(
 
 
 def top_growing(
-    session: Session, field_id: str | None, limit: int, offset: int = 0
+    session: Session, field_id: str | list[str] | None, limit: int, offset: int = 0
 ) -> list[TrendTopic]:
     """Cached topics ordered by growth, using the newest year with growth in each field."""
     latest = {
@@ -246,7 +246,8 @@ def top_growing(
         ).all()
     }
     if field_id is not None:
-        latest = {k: v for k, v in latest.items() if k == field_id}
+        wanted = {field_id} if isinstance(field_id, str) else set(field_id)
+        latest = {k: v for k, v in latest.items() if k in wanted}
     rows: list[TrendTopic] = []
     for f, y in latest.items():
         rows += session.exec(

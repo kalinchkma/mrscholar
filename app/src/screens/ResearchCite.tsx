@@ -10,6 +10,7 @@ import { DownloadButton } from "../components/DownloadButton";
 import { Separator } from "@/components/ui/separator";
 import { Check, Copy } from "lucide-react";
 import { InlineError, TextAreaField } from "./parts";
+import { SingleSelect } from "./research/SingleSelect";
 
 function CopyButton({ text }: { text: string }) {
   const [state, setState] = useState<"idle" | "done" | "failed">("idle");
@@ -31,7 +32,7 @@ function CopyButton({ text }: { text: string }) {
 
 export function CiteTab({ collections, onImported }: { collections: CollectionInfo[]; onImported: () => void }) {
   const [picked, setPicked] = useState("");
-  const [style, setStyle] = useState<CitationStyle>("apa");
+  const [style, setStyle] = useState<CitationStyle | "">("apa");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [refs, setRefs] = useState<FormatOut>();
@@ -43,6 +44,7 @@ export function CiteTab({ collections, onImported }: { collections: CollectionIn
   const options = collections.map((c) => ({ value: String(c.id), label: c.name }));
 
   async function format() {
+    if (!style) return;
     setBusy(true);
     setError("");
     try {
@@ -84,8 +86,8 @@ export function CiteTab({ collections, onImported }: { collections: CollectionIn
             <Separator />
             <h2 className="text-base font-semibold">Formatted references</h2>
             <div className="flex flex-wrap items-end gap-2">
-              <SelectField label="Style" value={style} onChange={(v) => setStyle(v as CitationStyle)} any={null} options={CITATION_STYLES} />
-              <Button variant="primary" disabled={busy} onClick={() => void format()}>{busy ? "Formatting..." : "Format references"}</Button>
+              <div className="min-w-48"><SingleSelect label="Style" value={style} onChange={(v) => setStyle(v as CitationStyle | "")} options={CITATION_STYLES} placeholder="Choose a style" /></div>
+              <Button variant="primary" disabled={busy || !style} onClick={() => void format()}>{busy ? "Formatting..." : "Format references"}</Button>
               {refs && refs.items.length > 0 && <CopyButton text={refs.items.map((i) => i.text).join("\n\n")} />}
             </div>
             {busy && <Loading what="Formatting" />}

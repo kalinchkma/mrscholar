@@ -23,6 +23,7 @@ MIGRATION_MODULES = [
     "0003_paper_research_fields",
     "0004_paper_sources_and_pdf",
     "0005_discovery_contract",
+    "0006_profile_funding_types",
 ]
 
 BASE_VERSION = 1

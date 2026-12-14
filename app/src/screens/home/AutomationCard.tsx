@@ -92,7 +92,7 @@ export function AutomationCard() {
         <CardTitle className="text-lg">Automation</CardTitle>
         <CardDescription className="text-muted">MrScholar keeps collecting in the background. Nothing here needs your attention unless it says so.</CardDescription>
         <CardAction>
-          <Button variant="gold" onClick={() => void runNow()} disabled={running} aria-busy={running}>
+          <Button onClick={() => void runNow()} disabled={running} aria-busy={running}>
             {running && <Loader2 className="animate-spin" aria-hidden="true" />}
             {running ? "Running..." : "Run now"}
           </Button>

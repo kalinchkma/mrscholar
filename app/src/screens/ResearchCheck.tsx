@@ -4,7 +4,8 @@ import { jsonInit } from "../lib/hooks";
 import { refStatus, researchErrorMessage, type CollectionInfo, type RefCheckOut, type SimilarityOut } from "../lib/research";
 import { Info } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge, Button, Card, Empty, Loading, SelectField } from "../components/ui";
+import { Badge, Button, Card, Empty, Loading } from "../components/ui";
+import { SingleSelect } from "./research/SingleSelect";
 import { InlineError, Note, TextAreaField } from "./parts";
 
 function TextArea({ id, label, value, onChange, hint }: { id: string; label: string; value: string; onChange: (v: string) => void; hint: string }) {
@@ -97,7 +98,7 @@ function Similarity({ collections }: { collections: CollectionInfo[] }) {
         </Note>
         <TextArea id="draft-text" label="Paste your draft" value={text} onChange={setText} hint="Passages that closely match a paper in your library are listed with a suggestion." />
         <div className="max-w-sm">
-          <SelectField label="Compare with" value={cid} onChange={setCid} any="All papers in my library" options={collections.map((c) => ({ value: String(c.id), label: c.name }))} />
+          <SingleSelect label="Compare with" value={cid} onChange={setCid} placeholder="All papers in my library" options={collections.map((c) => ({ value: String(c.id), label: c.name }))} />
         </div>
         <div><Button type="submit" variant="primary" disabled={!text.trim() || busy}>{busy ? "Checking..." : "Check draft"}</Button></div>
       </form>

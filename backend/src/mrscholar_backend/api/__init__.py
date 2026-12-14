@@ -6,6 +6,7 @@ from . import (
     collect,
     discovery,
     exports,
+    facets,
     guides,
     opportunities,
     papers,
@@ -51,6 +52,7 @@ def build_api_router() -> APIRouter:
         discovery.router,
         trends.router,
         vocab.router,
+        facets.router,
         targets.router,
         automation.router,
     ):

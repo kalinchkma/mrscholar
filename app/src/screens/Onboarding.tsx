@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { ErrorBox } from "../components/ui";
 import { markOnboardingDone, saveOnboarding, startDiscovery } from "../lib/onboarding";
 import { apiJson } from "../lib/api";
-import { fundingNeedFromTypes, typesFromFundingNeed } from "../lib/vocab";
+import { nationalityOptions, previewPath, stringOptions } from "../lib/profileOptions";
+import { MultiSelect } from "@/components/MultiSelect";
+import { useVocabOptions } from "./onboarding/hooks";
 import type { InterestProfile, Profile } from "../lib/types";
 import { InterestFields, useVocab, type InterestDraft } from "./onboarding/InterestFields";
 import { TargetUniversities, type Targets } from "./onboarding/TargetUniversities";
@@ -26,11 +26,12 @@ export function suggestTypes(degree: string): string[] {
 
 export function Onboarding({ onDone }: { onDone: (ip: InterestProfile | null) => void }) {
   const vocab = useVocab();
+  const vo = useVocabOptions();
   const [step, setStep] = useState(0);
   const [nationality, setNationality] = useState("");
   const [degree, setDegree] = useState("");
   const [draft, setDraft] = useState<InterestDraft>({
-    types: [], fields: [], topics: [], countries: [], fundingTypes: typesFromFundingNeed("partial_ok"), freeOnly: false,
+    types: [], fields: [], topics: [], countries: [], fundingTypes: ["full", "partial"], tiers: [], freeOnly: false,
   });
   const [typesTouched, setTypesTouched] = useState(false);
   const [targets, setTargets] = useState<Targets | null>(null);
@@ -51,7 +52,7 @@ export function Onboarding({ onDone }: { onDone: (ip: InterestProfile | null) =>
 
   function loadTargets() {
     setTargetsError(null);
-    apiJson<Targets>("/targets/universities")
+    apiJson<Targets>(previewPath(vocab, draft.countries, draft.fields, draft.topics, 12))
       .then((t) => {
         setTargets(t);
         setSelected(t.ids.map(String));
@@ -61,7 +62,7 @@ export function Onboarding({ onDone }: { onDone: (ip: InterestProfile | null) =>
 
   function next() {
     if (step === 0 && !typesTouched) setDraft((d) => ({ ...d, types: suggestTypes(degree) }));
-    if (step === 1 && !targets) loadTargets();
+    if (step === 1) loadTargets();
     setStep(step + 1);
   }
 
@@ -75,7 +76,8 @@ export function Onboarding({ onDone }: { onDone: (ip: InterestProfile | null) =>
         fields: draft.fields,
         topics: draft.topics,
         countries: draft.countries,
-        fundingNeed: fundingNeedFromTypes(draft.fundingTypes),
+        fundingTypes: draft.fundingTypes,
+        tiers: draft.tiers,
         freeOnly: draft.freeOnly,
         nationality,
         degree,
@@ -112,7 +114,7 @@ export function Onboarding({ onDone }: { onDone: (ip: InterestProfile | null) =>
             </CardDescription>
           </CardHeader>
           <CardFooter>
-            <Button variant="gold" onClick={() => onDone(finished)}>Open MrScholar</Button>
+            <Button onClick={() => onDone(finished)}>Open MrScholar</Button>
           </CardFooter>
         </Card>
       </main>
@@ -133,18 +135,13 @@ export function Onboarding({ onDone }: { onDone: (ip: InterestProfile | null) =>
         <CardContent className="flex flex-col gap-4">
           {step === 0 && (
             <>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="ob-degree">Current degree</Label>
-                <Input id="ob-degree" value={degree} onChange={(e) => setDegree(e.target.value)} placeholder="For example: BSc Computer Science" />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="ob-nat">Nationality / current country</Label>
-                <Input id="ob-nat" value={nationality} onChange={(e) => setNationality(e.target.value)} />
-              </div>
+              <MultiSelect label="Current degree" options={stringOptions(vo?.degree_levels)} value={degree ? [degree] : []} onChange={(v) => setDegree(v[v.length - 1] ?? "")} max={1} allowCustom placeholder="For example: BSc Computer Science" />
+              <MultiSelect label="Nationality / current country" options={nationalityOptions(vocab)} value={nationality ? [nationality] : []} onChange={(v) => setNationality(v[v.length - 1] ?? "")} max={1} allowCustom placeholder="Search countries..." />
             </>
           )}
           {step === 1 && (
             <InterestFields
+              preview
               vocab={vocab}
               value={draft}
               onChange={(v) => {
@@ -170,12 +167,12 @@ export function Onboarding({ onDone }: { onDone: (ip: InterestProfile | null) =>
           <div className="flex gap-2">
             {step > 0 && !last && <Button variant="outline" disabled={busy} onClick={next}>Skip</Button>}
             {last ? (
-              <Button variant="gold" disabled={busy} onClick={() => void finish()}>
+              <Button disabled={busy} onClick={() => void finish()}>
                 {busy && <Loader2 className="animate-spin" aria-hidden />}
                 {busy ? "Saving..." : "Finish"}
               </Button>
             ) : (
-              <Button variant="gold" onClick={next}>Next</Button>
+              <Button onClick={next}>Next</Button>
             )}
           </div>
         </CardFooter>

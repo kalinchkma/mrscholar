@@ -101,3 +101,20 @@ describe("needsOnboarding", () => {
     expect(await needsOnboarding()).toBe(false);
   });
 });
+
+describe("saveOnboarding funding types", () => {
+  it("sends funding_types and tiers without funding_need", async () => {
+    fetchMock
+      .mockResolvedValueOnce(ok(emptyProfile))
+      .mockResolvedValueOnce(ok(emptyProfile))
+      .mockResolvedValueOnce(ok({ id: 6 }, 201))
+      .mockResolvedValueOnce(ok({ key: "onboarding_done", value: "true" }));
+    await saveOnboarding({
+      opportunityTypes: [], fields: [], topics: [], fundingTypes: ["full", "stipend"], tiers: ["top"],
+      freeOnly: false, countries: [], nationality: "", degree: "",
+    });
+    const body = JSON.parse(fetchMock.mock.calls[2][1].body);
+    expect(body).toMatchObject({ funding_types: ["full", "stipend"], tiers: ["top"] });
+    expect(body).not.toHaveProperty("funding_need");
+  });
+});

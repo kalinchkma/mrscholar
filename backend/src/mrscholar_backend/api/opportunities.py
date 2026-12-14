@@ -16,6 +16,7 @@ from ..models import (
     OpportunitySource,
     University,
 )
+from . import multi as mu
 from .deps import (
     PageDep,
     Pagination,
@@ -66,6 +67,16 @@ class OppFilters:
     q: str | None = None
     sort: str = "newest"
     first_seen_from: datetime | None = None
+    # Multi-value filters: OR within one list, AND with every other filter.
+    types: list[str] | None = None
+    funding_types: list[str] | None = None
+    countries: list[str] | None = None
+    field_names: list[str] | None = None
+    degree_levels: list[str] | None = None
+    source_ids: list[int] | None = None
+    university_ids: list[int] | None = None
+    tiers: list[str] | None = None
+    statuses: list[str] | None = None
 
 
 def opp_filters(
@@ -82,8 +93,27 @@ def opp_filters(
     university_id: int | None = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
     sort: Annotated[str, Query(pattern="^(deadline|newest)$")] = "newest",
+    types: Annotated[list[s.OpportunityType] | None, mu.CAP] = None,
+    funding_types: Annotated[list[s.FundingType] | None, mu.CAP] = None,
+    countries: mu.CountryCodes = None,
+    field_ids: mu.IntIds = None,
+    subfield_ids: mu.IntIds = None,
+    degree_levels: mu.Labels = None,
+    source_ids: mu.IntIds = None,
+    university_ids: mu.IntIds = None,
+    tiers: Annotated[list[s.Tier] | None, mu.CAP] = None,
+    statuses: Annotated[list[s.OpportunityStatus] | None, mu.CAP] = None,
 ) -> OppFilters:
     return OppFilters(
+        types=[v.value for v in types] if types else None,
+        funding_types=[v.value for v in funding_types] if funding_types else None,
+        countries=mu.country_values(countries) or None,
+        field_names=mu.field_names(field_ids, subfield_ids) or None,
+        degree_levels=degree_levels or None,
+        source_ids=source_ids or None,
+        university_ids=university_ids or None,
+        tiers=[v.value for v in tiers] if tiers else None,
+        statuses=[v.value for v in statuses] if statuses else None,
         country=country,
         type=type.value if type else None,
         field=field,
@@ -125,6 +155,33 @@ def build_query(f: OppFilters) -> Any:
                 "EXISTS (SELECT 1 FROM json_each(opportunities.fields) "
                 "WHERE json_each.value = :field_filter)"
             ).bindparams(field_filter=f.field)
+        )
+    if f.types:
+        stmt = stmt.where(col(Opportunity.type).in_(f.types))
+    if f.funding_types:
+        stmt = stmt.where(col(Opportunity.funding_type).in_(f.funding_types))
+    if f.countries:
+        stmt = stmt.where(col(Opportunity.country).in_(f.countries))
+    if f.statuses:
+        stmt = stmt.where(col(Opportunity.status).in_(f.statuses))
+    if f.university_ids:
+        stmt = stmt.where(col(Opportunity.university_id).in_(f.university_ids))
+    if f.field_names:
+        stmt = stmt.where(mu.json_array_any("opportunities.fields", f.field_names))
+    if f.degree_levels:
+        stmt = stmt.where(mu.json_array_any("opportunities.degree_levels", f.degree_levels))
+    if f.source_ids:
+        stmt = stmt.where(
+            exists().where(
+                OpportunitySource.opportunity_id == Opportunity.id,
+                col(OpportunitySource.source_id).in_(f.source_ids),
+            )
+        )
+    if f.tiers:
+        stmt = stmt.where(
+            col(Opportunity.university_id).in_(
+                select(University.id).where(col(University.tier_overall).in_(f.tiers))
+            )
         )
     if f.deadline_from or f.deadline_to:
         conds = [OpportunityDeadline.opportunity_id == Opportunity.id]

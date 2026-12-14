@@ -110,7 +110,7 @@ class Crud:
         self.router, self.model, self.write, self.patch = router, model, write, patch
         self.read, self.path, self.what = read, path, what
 
-    def register(self, *, before_save=None, protect=None) -> None:
+    def register(self, *, before_save=None, protect=None, normalize_patch=None) -> None:
         model, write, patch, read, what = (
             self.model,
             self.write,
@@ -138,7 +138,10 @@ class Crud:
             obj = get_or_404(session, model, item_id, what)
             if protect:
                 protect(obj)
-            values = merged(obj, write, body.model_dump(exclude_unset=True))
+            sent = body.model_dump(exclude_unset=True)
+            if normalize_patch:
+                sent = normalize_patch(sent)
+            values = merged(obj, write, sent)
             for k, v in values.items():
                 setattr(obj, k, v)
             if before_save:

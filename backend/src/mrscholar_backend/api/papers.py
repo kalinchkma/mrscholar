@@ -128,6 +128,10 @@ class SearchIn(s.Schema):
     min_citations: Annotated[int, Field(ge=0, le=100_000_000)] | None = None
     work_type: Annotated[str, Field(pattern=r"^[a-z][a-z-]{2,29}$")] | None = None
     sort: Annotated[str, Field(pattern="^(relevance|citations|newest)$")] = "relevance"
+    # OpenAlex field ids (see GET /vocab), OR-ed. Only OpenAlex can filter by field.
+    field_ids: Annotated[
+        list[Annotated[str, Field(pattern=r"^[0-9]{1,5}$")]], Field(max_length=50)
+    ] = []
     limit: Annotated[int, Field(ge=1, le=50)] = 25
     page: Annotated[int, Field(ge=1, le=100)] = 1
 
@@ -185,12 +189,15 @@ def _run_openalex(request: Request, body: SearchIn) -> tuple[list[dict[str, Any]
             limit=body.limit,
             page=body.page,
             author_ids=author_ids,
+            field_ids=body.field_ids,
         )
     finally:
         client.close()
 
 
 def _plain_query_only(body: SearchIn) -> None:
+    if body.field_ids:
+        raise _Skip("field_ids is only supported by OpenAlex")
     if body.q and normalize_doi(body.q):
         raise _Skip("DOI lookups are answered by OpenAlex")
 

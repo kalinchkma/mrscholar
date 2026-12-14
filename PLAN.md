@@ -107,8 +107,8 @@ GitHub Actions: daily public data pack (opportunities + professors) + release bu
 2. Notifications: Telegram, email, or none for now?
 
 ## RESUME HERE
-16:45 COMMITTED d017a0e batch 7 (verifier PASS: 805 pytest, 147 vitest, build, clippy, 15 cargo tests; security PASS WITH NOTES).
-App relaunched from run-head worktree at d017a0e (bg b2v1zequx).
-NEXT batch 7G: (1) GET /targets/universities preview by countries/fields + /universities?q= server search; (2) interest profile funding_types list; wire both into Onboarding/Profile;
-(3) backup restore: keep overwritten PDFs or fix "data unchanged" message (security LOW); (4) Home still on old OpportunityCard?; Sources "Built-in" badge when origin missing;
-(5) optional AlertDialog confirms for destructive actions. Later: AI Advisor, Windows/Linux, cargo-audit/pip-audit (needs approval), Grants.gov live check.
+16:12 Batch 8: 8W (window/titlebar/logo), 8G (Guide), 8B (backend: 854 pytest, multi-value filters, /vocab/options, /facets/*, /universities/search, /targets/universities/preview, interest-profile funding_types + migration 0006) all DONE, uncommitted.
+Planner added app/src/lib/choices.ts(+test: buildQuery, facetOptions, enumOptions) and removed duplicate sidebar Logo in App.tsx.
+Security review of backend+shell: PASS (1 pre-existing LOW: opener allow-list any http(s) URL). 8F1, 8F2, 8F3 DONE (181 vitest; planner switched remaining gold buttons). Batch verifier RUNNING.
+Next: batch verifier (backend pytest/ruff/openapi; app tsc/lint/vitest/build; cargo clippy/test) + security-reviewer (new endpoints api/multi.py, facets.py, universities search, targets preview, migration 0006, window capabilities) -> commit -> clean run-head scratch copies, checkout new commit, relaunch.
+Prior commits: d017a0e batch 7, 29557ac retheme. Open: backup restore LOW, window centring check, feeds "Failed" on Home, Sources Built-in badge, nationalities multi (follow-up), normalise stored country/fields.

@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlmodel import col, select
 
 from .. import schemas as s
@@ -17,6 +17,7 @@ from ..models import (
     University,
     utcnow,
 )
+from . import multi as mu
 from .deps import (
     Crud,
     PageDep,
@@ -51,8 +52,31 @@ def list_professors(
     country: Annotated[str | None, Query(max_length=100)] = None,
     accepting_status: s.AcceptingStatus | None = None,
     topic: Q = None,
+    countries: mu.CountryCodes = None,
+    university_ids: mu.IntIds = None,
+    topics: mu.Labels = None,
+    accepting_statuses: Annotated[list[s.AcceptingStatus] | None, mu.CAP] = None,
+    positions: mu.Labels = None,
 ):
     stmt = select(Professor)
+    if countries:
+        stmt = stmt.where(
+            col(Professor.university_id).in_(
+                select(University.id).where(
+                    col(University.country).in_(mu.country_values(countries))
+                )
+            )
+        )
+    if university_ids:
+        stmt = stmt.where(col(Professor.university_id).in_(university_ids))
+    if topics:
+        stmt = stmt.where(mu.json_array_any("professors.topics", topics))
+    if accepting_statuses:
+        stmt = stmt.where(
+            col(Professor.accepting_status).in_([v.value for v in accepting_statuses])
+        )
+    if positions:
+        stmt = stmt.where(func.lower(Professor.position).in_([p.lower() for p in positions]))
     if q:
         stmt = stmt.where(fts_clause("professors", q))
     if university_id is not None:

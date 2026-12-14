@@ -16,6 +16,7 @@ from pydantic import (
     PlainSerializer,
     StringConstraints,
     create_model,
+    model_validator,
 )
 from pydantic.fields import FieldInfo
 
@@ -523,16 +524,49 @@ class ProfileRead(ProfileIn, ReadSchema):
     updated_at: UtcDt
 
 
+_FUNDED = ["full", "partial", "tuition_only", "stipend"]
+NEED_TO_FUNDING_TYPES: dict[str, list[str]] = {
+    "full_only": ["full"],
+    "partial_ok": _FUNDED,
+    "self_funded_ok": [*_FUNDED, "self_funded"],
+}
+
+
+def funding_need_for(types: list[str]) -> str:
+    """The coarse legacy ``funding_need`` that matches a list of accepted funding types."""
+    if "self_funded" in types:
+        return "self_funded_ok"
+    if set(types) <= {"full"}:
+        return "full_only"
+    return "partial_ok"
+
+
+def _dedupe(v: list[Any]) -> list[Any]:
+    return list(dict.fromkeys(v))
+
+
 class InterestProfileIn(Schema):
     name: Name
     opportunity_types: Annotated[list[OpportunityType], Field(max_length=20)] = []
     fields: StrList = []
     topics: StrList = []
     funding_need: FundingNeed = FundingNeed.partial_ok
+    # Source of truth for the accepted funding; ``funding_need`` is kept in step for old clients.
+    funding_types: Annotated[list[FundingType], Field(max_length=20), AfterValidator(_dedupe)] = []
     free_only: bool = False
     countries: StrList = []
     tiers: Annotated[list[Tier], Field(max_length=5)] = []
     active: bool = True
+
+    @model_validator(mode="after")
+    def _sync_funding(self) -> "InterestProfileIn":
+        given = self.model_fields_set
+        if "funding_types" in given and "funding_need" not in given:
+            if self.funding_types:
+                self.funding_need = funding_need_for(list(self.funding_types))
+        elif "funding_types" not in given:
+            self.funding_types = list(NEED_TO_FUNDING_TYPES[str(self.funding_need)])
+        return self
 
 
 class InterestProfileRead(InterestProfileIn, ReadSchema):

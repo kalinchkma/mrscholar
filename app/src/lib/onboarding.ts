@@ -7,7 +7,11 @@ export interface OnboardingAnswers {
   opportunityTypes: string[];
   fields: string[];
   topics: string[];
-  fundingNeed: InterestProfileIn["funding_need"];
+  /** Legacy single funding need. Ignored when `fundingTypes` is given. */
+  fundingNeed?: InterestProfileIn["funding_need"];
+  /** Funding types sent as funding_types (the server derives funding_need). */
+  fundingTypes?: string[];
+  tiers?: string[];
   freeOnly: boolean;
   countries: string[];
   nationality: string;
@@ -36,16 +40,16 @@ export async function saveOnboarding(a: OnboardingAnswers): Promise<InterestProf
   };
   await apiJson<Profile>("/profile", { method: "PUT", ...json(profile) });
 
-  const interest: InterestProfileIn = {
+  const interest: Omit<InterestProfileIn, "funding_need"> & { funding_need?: InterestProfileIn["funding_need"]; funding_types?: string[] } = {
     name: "My interests",
     active: true,
     countries: a.countries,
     fields: a.fields,
     topics: a.topics,
     opportunity_types: a.opportunityTypes,
-    tiers: [],
+    tiers: a.tiers ?? [],
     free_only: a.freeOnly,
-    funding_need: a.fundingNeed,
+    ...(a.fundingTypes ? { funding_types: a.fundingTypes } : { funding_need: a.fundingNeed ?? "partial_ok" }),
   };
   const created = await apiJson<InterestProfile>("/interest-profiles", { method: "POST", ...json(interest) });
   if (a.targetIds) await apiJson("/targets/universities", { method: "PUT", ...json({ ids: a.targetIds }) });

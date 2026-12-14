@@ -662,3 +662,7 @@ COUNTRIES: list[dict] = [
     {"code": "ZM", "name": "Zambia"},
     {"code": "ZW", "name": "Zimbabwe"},
 ]
+
+# Typical degree levels for opportunity filters (opportunity data may hold other free text).
+DEGREE_LEVELS: list[str] = ["bachelor", "master", "phd", "postdoc", "professional", "certificate"]
+ENGLISH_TESTS: list[str] = ["IELTS", "TOEFL", "Duolingo", "PTE", "Cambridge", "GRE"]

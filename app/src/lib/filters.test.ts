@@ -9,12 +9,12 @@ describe("filtersToQuery", () => {
   it("maps every filter to its API parameter", () => {
     const q = new URLSearchParams(
       filtersToQuery(
-        { ...EMPTY_FILTERS, q: " ml ", type: "phd", field: "CS", country: "Germany", funding_type: "full", tier: "top", verification: "verified", university_id: "3", deadline_from: "2027-01-01", deadline_to: "2027-02-01", free_to_apply: true, sort: "newest" },
+        { ...EMPTY_FILTERS, q: " ml ", types: ["phd"], fields: ["f:2"], countries: ["DE"], funding_types: ["full"], tiers: ["top"], verification: "verified", university_id: "3", deadline_from: "2027-01-01", deadline_to: "2027-02-01", free_to_apply: true, sort: "newest" },
         { limit: 25, offset: 50 },
       ),
     );
     expect(Object.fromEntries(q)).toEqual({
-      q: "ml", type: "phd", field: "CS", country: "Germany", funding_type: "full", tier: "top", verification: "verified",
+      q: "ml", types: "phd", field_ids: "2", countries: "DE", funding_types: "full", tiers: "top", verification: "verified",
       university_id: "3", deadline_from: "2027-01-01", deadline_to: "2027-02-01", free_to_apply: "true", sort: "newest", limit: "25", offset: "50",
     });
   });
@@ -22,7 +22,7 @@ describe("filtersToQuery", () => {
     expect(filtersToQuery({ ...EMPTY_FILTERS, free_to_apply: false })).not.toContain("free_to_apply");
   });
   it("counts active filters without sort", () => {
-    expect(countActiveFilters({ ...EMPTY_FILTERS, type: "phd", free_to_apply: true })).toBe(2);
+    expect(countActiveFilters({ ...EMPTY_FILTERS, types: ["phd"], free_to_apply: true })).toBe(2);
   });
 });
 
@@ -33,7 +33,7 @@ describe("filtersFromInterest", () => {
   };
   it("prefills filters from onboarding answers", () => {
     const f = filtersFromInterest(ip);
-    expect(f).toMatchObject({ type: "phd", field: "Robotics", country: "Germany", funding_type: "full", free_to_apply: true });
+    expect(f).toMatchObject({ types: ["phd", "masters"], fields: ["Robotics"], countries: ["Germany", "Japan"], funding_types: ["full"], free_to_apply: true });
   });
   it("returns empty filters without a profile", () => {
     expect(filtersFromInterest(null)).toEqual(EMPTY_FILTERS);

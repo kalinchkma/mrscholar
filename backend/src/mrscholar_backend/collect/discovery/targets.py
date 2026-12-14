@@ -6,6 +6,7 @@ ask "which universities matter to this user", so automation works without any ch
 
 import json
 
+from sqlalchemy import text
 from sqlmodel import Session, col, select
 
 from ...models import AppSetting, InterestProfile, University
@@ -52,9 +53,43 @@ def profile_countries(session: Session) -> list[str]:
     return out
 
 
-def auto_suggestion(session: Session, count: int = AUTO_COUNT) -> list[int]:
+def _country_spellings(codes: list[str]) -> set[str]:
+    by_code = {c["code"]: c["name"] for c in COUNTRIES}
+    out: set[str] = set()
+    for c in codes:
+        code = c.strip().upper()
+        out.add(code)
+        if code in by_code:
+            out.add(by_code[code])
+    return out
+
+
+def _universities_with_fields(session: Session, names: list[str]) -> set[int]:
+    """Ids of universities that have an active opportunity tagged with one of ``names``."""
+    rows = session.execute(
+        text(
+            "SELECT DISTINCT university_id FROM opportunities WHERE status = 'active' "
+            "AND university_id IS NOT NULL AND EXISTS "
+            "(SELECT 1 FROM json_each(opportunities.fields) "
+            "WHERE lower(json_each.value) IN (SELECT value FROM json_each(:names)))"
+        ),
+        {"names": json.dumps([n.lower() for n in names])},
+    ).all()
+    return {int(r[0]) for r in rows}
+
+
+def auto_suggestion(
+    session: Session,
+    count: int = AUTO_COUNT,
+    countries: list[str] | None = None,
+    field_names: list[str] | None = None,
+) -> list[int]:
     """Top universities (tier, then seed order which follows the Leiden score) in the
-    profile's countries; the global top when the profile names none or none match."""
+    profile's countries; the global top when the profile names none or none match.
+
+    ``countries`` (ISO codes) overrides the profile's countries and ``field_names`` ranks
+    universities with active opportunities in those fields first (both used by the preview;
+    the stored automation passes neither)."""
     unis = session.exec(
         select(University.id, University.country, University.tier_overall).where(
             col(University.enabled).is_(True)
@@ -64,9 +99,13 @@ def auto_suggestion(session: Session, count: int = AUTO_COUNT) -> list[int]:
         (u for u in unis if u[0] is not None),
         key=lambda u: (_TIER_ORDER.get(u[2] or "", 2), u[0]),
     )
-    wanted = set(profile_countries(session))
+    wanted = _country_spellings(countries if countries is not None else profile_countries(session))
     chosen = [u for u in ranked if u[1] in wanted] if wanted else []
-    return [int(u[0]) for u in (chosen or ranked)[:count]]
+    pool = chosen or ranked
+    if field_names:
+        hit = _universities_with_fields(session, field_names)
+        pool = [u for u in pool if u[0] in hit] + [u for u in pool if u[0] not in hit]
+    return [int(u[0]) for u in pool[:count]]
 
 
 def effective_target_ids(session: Session) -> tuple[list[int], bool]:

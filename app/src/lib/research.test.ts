@@ -13,6 +13,11 @@ describe("research request builders", () => {
     const b = buildSearchBody({ ...EMPTY_SEARCH, q: "x", year_from: "2020", year_to: "2024", min_citations: "10", open_access: true, sort: "newest" }, 3, 10);
     expect(b).toMatchObject({ year_from: 2020, year_to: 2024, min_citations: 10, open_access: true, sort: "newest", page: 3, limit: 10 });
   });
+  it("sends only digit field ids", () => {
+    const b = buildSearchBody({ ...EMPTY_SEARCH, q: "x", field_ids: ["17", "physics", "17", "22"] });
+    expect(b.field_ids).toEqual(["17", "22"]);
+    expect(buildSearchBody({ ...EMPTY_SEARCH, q: "x", field_ids: ["physics"] })).not.toHaveProperty("field_ids");
+  });
   it("validates the search form", () => {
     expect(searchFormError(EMPTY_SEARCH)).toMatch(/search for/);
     expect(searchFormError({ ...EMPTY_SEARCH, q: "x", year_from: "2025", year_to: "2020" })).toMatch(/after/);

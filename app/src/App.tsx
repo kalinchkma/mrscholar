@@ -8,7 +8,7 @@ import { inTauri } from "./lib/tauri";
 import { loadActiveInterest, needsOnboarding } from "./lib/onboarding";
 import { applyTheme, storedTheme, THEME_EVENT, watchSystemTheme, type ThemeChoice } from "./lib/theme";
 import { jsonInit } from "./lib/hooks";
-import { Logo } from "./components/Logo";
+import { TitleBar } from "./components/TitleBar";
 import { BookOpen, FlaskConical, GraduationCap, Home as HomeIcon, ListChecks, Monitor, Moon, Rss, Search, Settings as SettingsIcon, Sparkles, Sun, User, type LucideIcon } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
@@ -136,6 +136,16 @@ function useBoot(): [Boot, (b: Boot) => void, () => void] {
   return [boot, setBoot, retry];
 }
 
+/** Full-window column: custom title bar, then the content, which scrolls on its own. */
+function Frame({ title, children }: { title?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex h-screen flex-col overflow-hidden">
+      <TitleBar title={title} />
+      {children}
+    </div>
+  );
+}
+
 export default function App() {
   const [boot, setBoot, retry] = useBoot();
   useEffect(() => {
@@ -145,18 +155,29 @@ export default function App() {
 
   if (boot.kind === "starting")
     return (
-      <main className="flex min-h-screen items-center justify-center">
-        <Loading what="Starting MrScholar" />
-      </main>
+      <Frame>
+        <main className="flex min-h-0 flex-1 items-center justify-center">
+          <Loading what="Starting MrScholar" />
+        </main>
+      </Frame>
     );
   if (boot.kind === "error")
     return (
-      <main className="mx-auto max-w-lg p-8">
-        <h1 className="mb-3 text-2xl font-semibold">MrScholar</h1>
-        <ErrorBox error={new Error(boot.message)} onRetry={retry} />
-      </main>
+      <Frame>
+        <main className="mx-auto min-h-0 w-full max-w-lg flex-1 overflow-y-auto p-8">
+          <h1 className="mb-3 text-2xl font-semibold">MrScholar</h1>
+          <ErrorBox error={new Error(boot.message)} onRetry={retry} />
+        </main>
+      </Frame>
     );
-  if (boot.kind === "onboarding") return <Onboarding onDone={(interest) => setBoot({ kind: "ready", interest })} />;
+  if (boot.kind === "onboarding")
+    return (
+      <Frame title="Welcome">
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <Onboarding onDone={(interest) => setBoot({ kind: "ready", interest })} />
+        </div>
+      </Frame>
+    );
   return <Shell interest={boot.interest} />;
 }
 
@@ -204,12 +225,10 @@ function Shell({ interest: initialInterest }: { interest: InterestProfile | null
   }
 
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
+    <Frame title={NAV.find((n) => n.tab === tab)?.label}>
+    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-surface focus:p-2">Skip to content</a>
-      <nav aria-label="Main" className="flex flex-col border-b border-sidebar-border bg-sidebar p-2 md:sticky md:top-0 md:h-screen md:w-56 md:shrink-0 md:overflow-y-auto md:border-r md:border-b-0 md:p-3">
-        <div className="hidden px-2 pt-1 pb-4 md:block">
-          <Logo />
-        </div>
+      <nav aria-label="Main" className="flex flex-col border-b border-sidebar-border bg-sidebar p-2 md:w-56 md:shrink-0 md:overflow-y-auto md:border-r md:border-b-0 md:p-3">
         <ul className="flex flex-wrap gap-1 md:flex-1 md:flex-col">
           {NAV.map(({ tab: t, label, Icon }) => {
             const active = tab === t;
@@ -238,7 +257,7 @@ function Shell({ interest: initialInterest }: { interest: InterestProfile | null
           <ThemeToggle />
         </div>
       </nav>
-      <main id="main" tabIndex={-1} className="min-w-0 flex-1 p-4 md:p-6">
+      <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 md:p-6">
         {oppId !== null && (tab === "home" || tab === "opportunities" || tab === "tracker") ? (
           <OpportunityDetail key={oppId} id={oppId} onBack={() => setOppId(null)} onTracker={() => go("tracker")} />
         ) : tab === "home" ? (
@@ -266,5 +285,6 @@ function Shell({ interest: initialInterest }: { interest: InterestProfile | null
         )}
       </main>
     </div>
+    </Frame>
   );
 }

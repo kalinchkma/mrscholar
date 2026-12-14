@@ -143,8 +143,12 @@ def search_works(
     limit: int = 25,
     page: int = 1,
     author_ids: list[str] | None = None,
+    field_ids: list[str] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     filters: list[str] = []
+    fids = [f for f in (field_ids or []) if f.isdigit()]
+    if fids:
+        filters.append("primary_topic.field.id:" + "|".join(fids))
     ids = [a for a in (normalize_author_id(x) for x in author_ids or []) if a]
     if ids:
         filters.append("author.id:" + "|".join(ids))
