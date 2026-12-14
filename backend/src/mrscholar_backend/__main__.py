@@ -2,6 +2,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import socket
 import sys
 import threading
@@ -25,17 +26,53 @@ class ReadyServer(uvicorn.Server):
             sys.stdout.flush()
 
 
+_API_KEY_PARAM = re.compile(r"(api_key=)[^&\s\"')]+", re.IGNORECASE)
+
+
+class RedactFilter(logging.Filter):
+    """Mask ``api_key=<value>`` and the configured OpenAlex key in log messages."""
+
+    def __init__(self, secret: str = "") -> None:
+        super().__init__()
+        self._secret = secret.strip()
+
+    def redact(self, text: str) -> str:
+        text = _API_KEY_PARAM.sub(r"\1***", text)
+        return text.replace(self._secret, "***") if self._secret else text
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = self.redact(record.getMessage())
+        record.args = None
+        return True
+
+
+class RedactFormatter(logging.Formatter):
+    """Redact the whole formatted record, so tracebacks are masked as well."""
+
+    def __init__(self, fmt: str, redactor: RedactFilter) -> None:
+        super().__init__(fmt)
+        self._redactor = redactor
+
+    def format(self, record: logging.LogRecord) -> str:
+        return self._redactor.redact(super().format(record))
+
+
 def _setup_logging(log_dir: Path) -> None:
     log_dir.mkdir(parents=True, exist_ok=True)
-    fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
     handlers: list[logging.Handler] = [
         logging.StreamHandler(sys.stderr),
         logging.FileHandler(log_dir / "backend.log", encoding="utf-8"),
     ]
     root = logging.getLogger()
     root.setLevel(logging.INFO)
+    # httpx logs full request URLs (including query strings) at INFO.
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+    redact = RedactFilter(os.environ.get("MRSCHOLAR_OPENALEX_API_KEY", ""))
+    fmt = RedactFormatter("%(asctime)s %(levelname)s %(name)s: %(message)s", redact)
     for h in handlers:
         h.setFormatter(fmt)
+        h.addFilter(redact)
         root.addHandler(h)
 
 

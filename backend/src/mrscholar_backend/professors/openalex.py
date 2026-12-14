@@ -6,6 +6,7 @@ the user set one in settings; it is never logged and no address is hard-coded.
 
 import hashlib
 import json
+import os
 import re
 import time
 from collections.abc import Callable
@@ -25,7 +26,20 @@ CACHE_TTL = 24 * 3600
 MAX_RETRIES = 2
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 _MAILTO = re.compile(r"[^@\s]{1,64}@[^@\s]{1,255}")
+API_KEY_ENV = "MRSCHOLAR_OPENALEX_API_KEY"
+_API_KEY = re.compile(r"[A-Za-z0-9_\-]{8,256}")
+_stored_key = (
+    ""  # key taken from the environment at first construction (the env var is then removed)
+)
 _PATH = re.compile(r"[a-z]{3,20}")
+
+
+def _take_env_key() -> str:
+    global _stored_key
+    env = os.environ.pop(API_KEY_ENV, None)
+    if env is not None:
+        _stored_key = env.strip()
+    return _stored_key
 
 
 class OpenAlexError(Exception):
@@ -60,6 +74,11 @@ class OpenAlexClient:
             headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
         )
         self._mailto = mailto.strip() if mailto and _MAILTO.fullmatch(mailto.strip()) else None
+        # Taken from the environment once and removed from it, so child processes do not inherit it.
+        # It goes into OpenAlex request URLs only; HTTP loggers are kept quiet and log output is
+        # redacted in __main__, and it is never cached or put in an exception.
+        raw_key = _take_env_key()
+        self._api_key = raw_key if base_url == BASE_URL and _API_KEY.fullmatch(raw_key) else None
         self._cache_dir = cache_dir
         self._ttl = cache_ttl
         self._min_interval = min_interval
@@ -118,6 +137,8 @@ class OpenAlexClient:
         sent = dict(params)
         if self._mailto:
             sent["mailto"] = self._mailto
+        if self._api_key:
+            sent["api_key"] = self._api_key
         last_error = "request failed"
         for attempt in range(MAX_RETRIES + 1):
             self._wait_turn()

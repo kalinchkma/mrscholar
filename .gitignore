@@ -38,3 +38,4 @@ data/cache/
 
 # Tauri generated schemas
 app/src-tauri/gen/
+*.tsbuildinfo

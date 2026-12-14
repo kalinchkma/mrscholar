@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getHealth, resetConnection } from "./lib/api";
 import { filtersFromInterest, type OppFilters } from "./lib/filters";
 import { runCollectionNow } from "./lib/collect";
+import { startDeadlineAlerts } from "./lib/deadlineAlerts";
 import { inTauri } from "./lib/tauri";
 import { loadActiveInterest, needsOnboarding } from "./lib/onboarding";
 import { applyTheme, storedTheme } from "./lib/theme";
@@ -13,6 +14,7 @@ import { Home } from "./screens/Home";
 import { Onboarding } from "./screens/Onboarding";
 import { Professors } from "./screens/Professors";
 import { Research } from "./screens/Research";
+import { Sources } from "./screens/Sources";
 import { Opportunities } from "./screens/Opportunities";
 import { OpportunityDetail } from "./screens/OpportunityDetail";
 import { ProfileScreen } from "./screens/Profile";
@@ -21,7 +23,7 @@ import { Tracker } from "./screens/Tracker";
 
 const GuideScreen = lazy(() => import("./screens/Guide"));
 
-type Tab = "home" | "opportunities" | "tracker" | "guide" | "advisor" | "professors" | "research" | "profile" | "settings";
+type Tab = "home" | "opportunities" | "tracker" | "guide" | "advisor" | "professors" | "research" | "sources" | "profile" | "settings";
 
 const NAV: { tab: Tab; label: string }[] = [
   { tab: "home", label: "Home" },
@@ -31,6 +33,7 @@ const NAV: { tab: Tab; label: string }[] = [
   { tab: "advisor", label: "AI Advisor" },
   { tab: "professors", label: "Professors" },
   { tab: "research", label: "Research" },
+  { tab: "sources", label: "Sources" },
   { tab: "profile", label: "Profile" },
   { tab: "settings", label: "Settings" },
 ];
@@ -124,6 +127,9 @@ function Shell({ interest: initialInterest }: { interest: InterestProfile | null
     };
   }, []);
 
+  // Desktop deadline alerts: on start and every 6 hours (no-op while notifications are off).
+  useEffect(() => (inTauri() ? startDeadlineAlerts() : undefined), []);
+
   const go = (t: Tab) => {
     setOppId(null);
     setTab(t);
@@ -182,6 +188,8 @@ function Shell({ interest: initialInterest }: { interest: InterestProfile | null
           <Professors />
         ) : tab === "research" ? (
           <Research />
+        ) : tab === "sources" ? (
+          <Sources />
         ) : tab === "profile" ? (
           <ProfileScreen onInterestChanged={() => void interestChanged()} />
         ) : (

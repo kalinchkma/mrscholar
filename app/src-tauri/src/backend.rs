@@ -149,13 +149,36 @@ pub fn start(app: &AppHandle) {
     }
 }
 
+/// Environment for the backend child. The OpenAlex key is included only when one is stored and non-blank.
+fn child_env(token: &str, openalex_key: Option<String>) -> Vec<(&'static str, String)> {
+    let mut env = vec![("MRSCHOLAR_TOKEN", token.to_string())];
+    if let Some(key) = openalex_key.filter(|k| !k.trim().is_empty()) {
+        env.push(("MRSCHOLAR_OPENALEX_API_KEY", key.trim().to_string()));
+    }
+    env
+}
+
+/// Read the stored OpenAlex key (Rust only). Failures are logged without any value.
+fn stored_openalex_key() -> Option<String> {
+    match crate::secrets::read_secret("openalex_api_key") {
+        Ok(v) => v,
+        Err(e) => {
+            log::warn!("OpenAlex key not available: {e}");
+            None
+        }
+    }
+}
+
 fn spawn_sidecar(app: &AppHandle, data_dir: &Path, token: &str) -> Result<ChildHandle, String> {
-    let (mut rx, child) = app
+    let mut cmd = app
         .shell()
         .sidecar("mrscholar-backend")
         .map_err(|e| format!("sidecar not found: {e}"))?
-        .args(["--data-dir", &data_dir.to_string_lossy()])
-        .env("MRSCHOLAR_TOKEN", token)
+        .args(["--data-dir", &data_dir.to_string_lossy()]);
+    for (k, v) in child_env(token, stored_openalex_key()) {
+        cmd = cmd.env(k, v);
+    }
+    let (mut rx, child) = cmd
         .spawn()
         .map_err(|e| format!("cannot spawn sidecar: {e}"))?;
 
@@ -190,11 +213,13 @@ fn spawn_dev(app: &AppHandle, data_dir: &Path, token: &str) -> Result<ChildHandl
     use std::process::Stdio;
 
     let backend_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../backend");
-    let mut child = Command::new("uv")
+    let mut child = Command::new("uv");
+    child
         .args(["run", "python", "-m", "mrscholar_backend", "--data-dir"])
         .arg(data_dir)
         .current_dir(backend_dir)
-        .env("MRSCHOLAR_TOKEN", token)
+        .envs(child_env(token, stored_openalex_key()));
+    let mut child = child
         .stdin(Stdio::piped()) // kept open in `child`; closing it stops the backend
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -266,6 +291,21 @@ fn kill_tree(pid: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn openalex_env_absent_without_key() {
+        for key in [None, Some(String::new()), Some("  ".to_string())] {
+            let env = child_env("tok", key);
+            assert_eq!(env, vec![("MRSCHOLAR_TOKEN", "tok".to_string())]);
+        }
+    }
+
+    #[test]
+    fn openalex_env_present_with_key() {
+        let env = child_env("tok", Some(" k123 ".into()));
+        assert!(env.contains(&("MRSCHOLAR_OPENALEX_API_KEY", "k123".to_string())));
+        assert_eq!(env.len(), 2);
+    }
 
     #[test]
     fn state_transitions_and_first_ready_wins() {
