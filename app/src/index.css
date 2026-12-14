@@ -5,44 +5,44 @@
 
 /* Design tokens. Components use only these names (bg-bg, text-fg, border-line, ...). */
 :root {
-  --c-bg: #f3f6fb;
+  --c-bg: #fafafa;
   --c-surface: #ffffff;
-  --c-surface-2: #e3eaf6;
-  --c-border: #7d8db0;
-  --c-line: color-mix(in srgb, #7d8db0 40%, transparent);
-  --c-fg: #0b1a3a;
-  --c-muted: #4a5878;
-  --c-accent: #1e3a8a;
+  --c-surface-2: #f1f1f2;
+  --c-border: #898991;
+  --c-line: #dcdcdf;
+  --c-fg: #13131a;
+  --c-muted: #6b6b73;
+  --c-accent: #c82d41; /* ~ oklch(0.55 0.19 19.65), white text 5.4:1 */
   --c-accent-fg: #ffffff;
-  --c-accent-soft: #dce6fb;
+  --c-accent-soft: #fde9ea;
   --c-danger: #b42318;
-  --c-success: #0f6b3a;
+  --c-success: #157347;
   --c-warn: #8a5200;
-  --c-gold: #8a5a00;
-  --c-gold-fill: #f2c14e;
-  --c-gold-soft: #fbebc2;
-  --c-on-gold: #0b1a3a;
+  --c-gold: #855400;
+  --c-gold-fill: #f2b33d;
+  --c-gold-soft: #fbefd0;
+  --c-on-gold: #13131a;
   color-scheme: light;
-  --radius: 0.625rem;
+  --radius: 0.75rem;
 }
 .dark {
-  --c-bg: #0b1220;
-  --c-surface: #111a2e;
-  --c-surface-2: #1a2540;
-  --c-border: #5a6a8c;
-  --c-line: color-mix(in srgb, #5a6a8c 45%, transparent);
-  --c-fg: #eef2fa;
-  --c-muted: #a9b6ce;
-  --c-accent: #6b9cff;
-  --c-accent-fg: #0b1220;
-  --c-accent-soft: #1b2d5c;
-  --c-danger: #ff7a7a;
+  --c-bg: #0e0e13;
+  --c-surface: #13131a;
+  --c-surface-2: #1c1c24;
+  --c-border: #6b6b76;
+  --c-line: #2a2a33;
+  --c-fg: #f1f1f2;
+  --c-muted: #a1a1aa;
+  --c-accent: #f65b66;
+  --c-accent-fg: #13131a;
+  --c-accent-soft: #3a1b20;
+  --c-danger: #ff7a80;
   --c-success: #4ade80;
   --c-warn: #f5a524;
-  --c-gold: #e3b341;
-  --c-gold-fill: #e3b341;
-  --c-gold-soft: #3a2e10;
-  --c-on-gold: #0b1220;
+  --c-gold: #f0b84a;
+  --c-gold-fill: #f0b84a;
+  --c-gold-soft: #33270e;
+  --c-on-gold: #13131a;
   color-scheme: dark;
 }
 
@@ -78,6 +78,9 @@
 }
 
 @theme inline {
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-serif: "Source Serif 4", ui-serif, Georgia, Cambria, "Times New Roman", serif;
   --color-bg: var(--c-bg);
   --color-surface: var(--c-surface);
   --color-surface-2: var(--c-surface-2);
@@ -97,7 +100,7 @@
   --color-on-gold: var(--c-on-gold);
 
   /* shadcn names. NOTE: "muted" and "accent" keep their legacy meaning (muted TEXT colour, solid
-     navy accent) because screens use text-muted / bg-accent. The components in components/ui use
+     coral accent) because screens use text-muted / bg-accent. The components in components/ui use
      text-muted, bg-surface-2 and bg-accent-soft instead of shadcn's muted/accent. */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -129,11 +132,30 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+html {
+  font-size: 14px;
+}
+
+@layer base {
+  * {
+    border-color: var(--c-line);
+  }
+}
+
 body {
   background: var(--c-bg);
   color: var(--c-fg);
-  font-family: system-ui, -apple-system, "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans);
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2 {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
 }
 
 :focus-visible {

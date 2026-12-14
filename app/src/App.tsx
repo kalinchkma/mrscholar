@@ -220,12 +220,13 @@ function Shell({ interest: initialInterest }: { interest: InterestProfile | null
                   aria-current={active ? "page" : undefined}
                   onClick={() => go(t)}
                   className={cn(
-                    "flex min-h-10 w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                    active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-muted hover:bg-surface-2 hover:text-fg",
+                    "flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                    active ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-2 hover:text-fg",
                   )}
                 >
                   <Icon className={cn("size-4 shrink-0", active && "text-sidebar-primary")} aria-hidden />
                   {label}
+                  {active && <span aria-hidden className="ml-auto size-1.5 rounded-full bg-accent" />}
                 </button>
               </li>
             );
@@ -233,7 +234,7 @@ function Shell({ interest: initialInterest }: { interest: InterestProfile | null
         </ul>
         <Separator className="my-2 hidden md:block" />
         <div className="mt-2 flex items-center justify-between px-1 md:mt-0">
-          <span className="px-2 text-xs text-muted">Theme</span>
+          <span className="px-2 font-mono text-xs tracking-[0.08em] text-muted uppercase">Theme</span>
           <ThemeToggle />
         </div>
       </nav>

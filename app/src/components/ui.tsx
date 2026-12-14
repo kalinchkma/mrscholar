@@ -29,13 +29,13 @@ export function Button({
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <ShCard className={cn("gap-0 border-line p-4 shadow-sm", className)}>{children}</ShCard>;
+  return <ShCard className={cn("gap-0 border-line p-4", className)}>{children}</ShCard>;
 }
 
 export function PageTitle({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-      <h1 className="text-2xl font-semibold tracking-tight">{children}</h1>
+      <h1 className="text-2xl font-bold">{children}</h1>
       {actions}
     </div>
   );

@@ -35,3 +35,6 @@ APScheduler 3.11.3 (3.x line), PyInstaller 6.22.3, pytest 9.2.0, ruff 0.17.7.
 - shadcn/ui (copied components in app/src/components/ui/, CLI `shadcn` used only at dev time) with its required deps:
   Radix UI primitives, class-variance-authority, clsx, tailwind-merge, lucide-react (icons), tw-animate-css, cmdk (Command/combobox).
   Theme: shadcn CSS variables mapped to the approved navy/gold v2 palette in index.css (dark + light). Path alias `@/` -> app/src.
+
+## Fonts (user approved 2026-12-14 15:48: "change font family" like deeplearning.ai)
+- @fontsource/geist 5.3.1 (UI/body), @fontsource/geist-mono 5.3.1 (labels/code), @fontsource/source-serif-4 5.3.2 (headings). All OFL-1.1, bundled locally (no CDN; app works offline). Pin exactly.
