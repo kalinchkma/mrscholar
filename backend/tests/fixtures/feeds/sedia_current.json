@@ -1,0 +1,127 @@
+{
+ "totalResults": 1223,
+ "results": [
+  {
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/HORIZON-MSCA-2027-DN-01-01",
+   "summary": "MSCA Doctoral Networks 2027",
+   "metadata": {
+    "title": [
+     "MSCA Doctoral Networks 2027"
+    ],
+    "deadlineDate": [
+     "2027-11-23T00:00:00.000+0000"
+    ],
+    "status": [
+     "31094501"
+    ],
+    "identifier": [
+     "HORIZON-MSCA-2027-DN-01-01"
+    ],
+    "callTitle": [
+     "MSCA Doctoral Networks 2027"
+    ],
+    "typesOfAction": [
+     "HORIZON TMA MSCA Doctoral Networks",
+     "HORIZON TMA MSCA Doctoral Networks - Joint Doctorates",
+     "HORIZON TMA MSCA Doctoral Networks - Industrial Doctorates"
+    ],
+    "deadlineModel": [
+     "single-stage"
+    ],
+    "descriptionByte": [
+     "<p class=\"topicdescriptionkind\">Expected Outcome:</p><p>Project results are expected to contribute to the following outcomes:</p><p>For supported doctoral candidates</p><ul level=\"0\"><li>New research and transferable skills and competences, leading to improved employability and career prospects with"
+    ]
+   }
+  },
+  {
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/ERASMUS-EDU-2027-VIRT-EXCH-SMC",
+   "summary": "Erasmus+ Virtual Exchanges in South Mediterranean Countries",
+   "metadata": {
+    "title": [
+     "Erasmus+ Virtual Exchanges in South Mediterranean Countries"
+    ],
+    "deadlineDate": [
+     "2027-10-12T00:00:00.000+0000"
+    ],
+    "status": [
+     "31094501"
+    ],
+    "identifier": [
+     "ERASMUS-EDU-2027-VIRT-EXCH-SMC"
+    ],
+    "callTitle": [
+     "Erasmus+ Virtual Exchanges"
+    ],
+    "typesOfAction": [
+     "ERASMUS Lump Sum Grants"
+    ],
+    "deadlineModel": [
+     "single-stage"
+    ],
+    "descriptionByte": [
+     "<p class=\"topicdescriptionkind\">Objective:</p><p>Many young people - especially in third countries - have no access to physical mobility. Hence the goal to expand the reach and scope of Erasmus+, based on the experience of the 2018-2020 virtual exchange pilot project.</p><p>Erasmus+ Virtual Exchange"
+    ]
+   }
+  },
+  {
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/ERASMUS-EDU-2027-VIRT-EXCH-SSA",
+   "summary": "Erasmus+ Virtual Exchanges in Sub-Saharan Africa",
+   "metadata": {
+    "title": [
+     "Erasmus+ Virtual Exchanges in Sub-Saharan Africa"
+    ],
+    "deadlineDate": [
+     "2027-10-12T00:00:00.000+0000"
+    ],
+    "status": [
+     "31094501"
+    ],
+    "identifier": [
+     "ERASMUS-EDU-2027-VIRT-EXCH-SSA"
+    ],
+    "callTitle": [
+     "Erasmus+ Virtual Exchanges"
+    ],
+    "typesOfAction": [
+     "ERASMUS Lump Sum Grants"
+    ],
+    "deadlineModel": [
+     "single-stage"
+    ],
+    "descriptionByte": [
+     "<p class=\"topicdescriptionkind\">Objective:</p><p>Many young people - especially in third countries - have no access to physical mobility. Hence the goal to expand the reach and scope of Erasmus+, based on the experience of the 2018-2020 virtual exchange pilot project.</p><p>Erasmus+ Virtual Exchange"
+    ]
+   }
+  },
+  {
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/ERASMUS-EDU-2027-VIRT-EXCH-WB",
+   "summary": "Erasmus+ Virtual Exchanges in Western Balkans",
+   "metadata": {
+    "title": [
+     "Erasmus+ Virtual Exchanges in Western Balkans"
+    ],
+    "deadlineDate": [
+     "2027-10-12T00:00:00.000+0000"
+    ],
+    "status": [
+     "31094501"
+    ],
+    "identifier": [
+     "ERASMUS-EDU-2027-VIRT-EXCH-WB"
+    ],
+    "callTitle": [
+     "Erasmus+ Virtual Exchanges"
+    ],
+    "typesOfAction": [
+     "ERASMUS Lump Sum Grants"
+    ],
+    "deadlineModel": [
+     "single-stage"
+    ],
+    "descriptionByte": [
+     "<p class=\"topicdescriptionkind\">Objective:</p><p>Many young people - especially in third countries - have no access to physical mobility. Hence the goal to expand the reach and scope of Erasmus+, based on the experience of the 2018-2020 virtual exchange pilot project.</p><p>Erasmus+ Virtual Exchange"
+    ]
+   }
+  }
+ ]
+}

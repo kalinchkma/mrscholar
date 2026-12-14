@@ -1,0 +1,131 @@
+{
+ "totalResults": 1223,
+ "results": [
+  {
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/data/topicDetails/ESC-HUMAID-2021-QUAL-LABEL-FP.json",
+   "summary": "Quality Label Humanitarian Aid - Full Procedure",
+   "metadata": {
+    "title": [
+     "Quality Label Humanitarian Aid - Full Procedure"
+    ],
+    "deadlineDate": [
+     "2021-09-22T17:00:00.000+0000",
+     "2022-03-24T17:00:00.000+0000",
+     "2022-09-22T17:00:00.000+0000",
+     "2023-03-16T17:00:00.000+0000",
+     "2023-09-21T17:00:00.000+0000",
+     "2024-03-14T17:00:00.000+0000",
+     "2024-09-24T17:00:00.000+0000"
+    ],
+    "status": [
+     "31094502"
+    ],
+    "identifier": [
+     "ESC-HUMAID-2021-QUAL-LABEL-FP"
+    ],
+    "typesOfAction": [
+     "ESC Quality Label"
+    ],
+    "deadlineModel": [
+     "multiple cut-off"
+    ],
+    "descriptionByte": [
+     ""
+    ]
+   }
+  },
+  {
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/data/topicDetails/CEF-T-2021-AFIFCOEN-UNITS.json",
+   "summary": "Alternative Fuel Infrastructure Facility - Unit Contributions",
+   "metadata": {
+    "title": [
+     "Alternative Fuel Infrastructure Facility - Unit Contributions"
+    ],
+    "deadlineDate": [
+     "2022-01-19T17:00:00.000+0000",
+     "2022-06-07T17:00:00.000+0000",
+     "2022-11-10T17:00:00.000+0000",
+     "2023-04-13T17:00:00.000+0000",
+     "2023-11-07T17:00:00.000+0000"
+    ],
+    "status": [
+     "31094502"
+    ],
+    "identifier": [
+     "CEF-T-2021-AFIFCOEN-UNITS"
+    ],
+    "typesOfAction": [
+     "CEF AFIF-EVRI Unit Grants"
+    ],
+    "deadlineModel": [
+     "multiple cut-off"
+    ],
+    "descriptionByte": [
+     ""
+    ]
+   }
+  },
+  {
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/data/topicDetails/CEF-T-2021-AFIFCOEN-WORKS-LNG.json",
+   "summary": "Alternative Fuel Infrastructure Facility - Works - LNG",
+   "metadata": {
+    "title": [
+     "Alternative Fuel Infrastructure Facility - Works - LNG"
+    ],
+    "deadlineDate": [
+     "2022-01-19T17:00:00.000+0000",
+     "2022-06-07T17:00:00.000+0000",
+     "2022-11-10T17:00:00.000+0000",
+     "2023-04-13T17:00:00.000+0000",
+     "2023-11-07T17:00:00.000+0000"
+    ],
+    "status": [
+     "31094502"
+    ],
+    "identifier": [
+     "CEF-T-2021-AFIFCOEN-WORKS-LNG"
+    ],
+    "typesOfAction": [
+     "CEF Infrastructure Projects"
+    ],
+    "deadlineModel": [
+     "multiple cut-off"
+    ],
+    "descriptionByte": [
+     ""
+    ]
+   }
+  },
+  {
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/data/topicDetails/CEF-T-2021-AFIFGEN-UNITS.json",
+   "summary": "Alternative Fuel Infrastructure Facility - Unit Contributions",
+   "metadata": {
+    "title": [
+     "Alternative Fuel Infrastructure Facility - Unit Contributions"
+    ],
+    "deadlineDate": [
+     "2022-01-19T17:00:00.000+0000",
+     "2022-06-07T17:00:00.000+0000",
+     "2022-11-10T17:00:00.000+0000",
+     "2023-04-13T17:00:00.000+0000",
+     "2023-11-07T17:00:00.000+0000"
+    ],
+    "status": [
+     "31094502"
+    ],
+    "identifier": [
+     "CEF-T-2021-AFIFGEN-UNITS"
+    ],
+    "typesOfAction": [
+     "CEF AFIF-EVRI Unit Grants"
+    ],
+    "deadlineModel": [
+     "multiple cut-off"
+    ],
+    "descriptionByte": [
+     ""
+    ]
+   }
+  }
+ ]
+}

@@ -61,6 +61,74 @@ def test_sedia_parse_fixture():
     assert got[0].deadlines
 
 
+def _sedia_server(seen):
+    """Stand-in for the portal: ascending order serves long-closed calls first."""
+
+    def handler(req):
+        seen.append(req)
+        stale = b'"order": "ASC"' in req.content
+        name = "sedia_stale.json" if stale else "sedia_current.json"
+        return httpx.Response(200, content=read(name), headers={"content-type": "application/json"})
+
+    return handler
+
+
+def test_sedia_stale_page_alone_keeps_nothing():
+    # The old ascending-sort pages: status "open" but every deadline is in the past.
+    assert sedia.parse_search(read("sedia_stale.json"), today=dt.date(2026, 12, 14)) == []
+
+
+def test_sedia_requests_latest_deadlines_first_and_keeps_individual_calls(monkeypatch):
+    seen = []
+    got = sedia.fetch_all(make_http(_sedia_server(seen)), max_pages=1)
+    assert b'"order": "DESC"' in seen[0].content
+    assert "MSCA" in seen[0].url.params["text"]
+    ids = {c.evidence.get("identifier") for c in got}
+    assert any(i and i.startswith("HORIZON-MSCA") for i in ids)
+    assert all(c.deadlines for c in got)
+
+
+def test_sedia_pagination_and_item_caps(monkeypatch):
+    seen = []
+    big = json.dumps(
+        {
+            "totalResults": 10_000,
+            "results": [
+                {
+                    "url": f"https://example.eu/t/{i}",
+                    "metadata": {
+                        "title": [f"T{i}"],
+                        "deadlineDate": ["2999-01-01T00:00:00.000+0000"],
+                    },
+                }
+                for i in range(100)
+            ],
+        }
+    ).encode()
+
+    def handler(req):
+        seen.append(req)
+        n = len(seen)
+        body = big.replace(b"/t/", f"/{n}/".encode())
+        return httpx.Response(200, content=body, headers={"content-type": "application/json"})
+
+    got = sedia.fetch_all(make_http(handler), max_pages=50)
+    assert len(seen) <= 5
+    assert len(got) <= sedia.MAX_ITEMS
+
+
+def test_sedia_oversized_response_rejected():
+    def handler(req):
+        return httpx.Response(
+            200,
+            content=b'{"results": [' + b"1," * 20_000_000 + b"1]}",
+            headers={"content-type": "application/json"},
+        )
+
+    with pytest.raises((FetchError, ParseError)):
+        sedia.fetch_all(make_http(handler), max_pages=1)
+
+
 @pytest.mark.parametrize(
     "body", [b"", b"not json", b"[]", b'{"results": 5}', b"[" * 100000, b'{"results": "x"}']
 )

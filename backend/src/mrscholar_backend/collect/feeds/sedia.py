@@ -13,14 +13,18 @@ from typing import Any
 from urllib.parse import urlencode
 
 from .. import normalize as nz
-from ..candidate import MAX_CANDIDATES_PER_SOURCE, Candidate, Deadline, ParseError, safe_http_url
+from ..candidate import Candidate, Deadline, ParseError, safe_http_url
 from .common import as_dict, as_list, fmt_amount, iso_date, load_json, money, plain_text, text_of
 from .http import FeedHttp
 
 API_URL = "https://api.tech.ec.europa.eu/search-api/prod/rest/search"
 API_KEY = "SEDIA"  # public front-end key for topics and calls
 PAGE_SIZE = 50
-DEFAULT_MAX_PAGES = 6
+DEFAULT_MAX_PAGES = 5
+MAX_ITEMS = 250
+# Calls aimed at individuals (fellowships, doctoral networks, ERC, Erasmus+, COST). A bare "*"
+# search returns institutional research topics almost exclusively.
+TEXT = "fellowship OR fellowships OR doctoral OR postdoctoral OR MSCA OR ERC OR Erasmus OR COST"
 # type 1/2/8 = topics and calls; status 31094501 = forthcoming, 31094502 = open.
 QUERY = {
     "bool": {
@@ -30,11 +34,14 @@ QUERY = {
         ]
     }
 }
-SORT = {"order": "ASC", "field": "deadlineDate"}
+# DESC: the portal keeps closed-years-ago calls flagged "open" with only past deadlines, and
+# ASC returned those first, so the capped pages held nothing we keep. DESC puts the calls
+# with the latest (future) deadlines first.
+SORT = {"order": "DESC", "field": "deadlineDate"}
 _DEADLINE_ITEM = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
-def page_url(page: int, text: str = "*") -> str:
+def page_url(page: int, text: str = TEXT) -> str:
     query = urlencode({"apiKey": API_KEY, "text": text, "pageSize": PAGE_SIZE, "pageNumber": page})
     return f"{API_URL}?{query}"
 
@@ -128,11 +135,11 @@ def _candidates(results: list[Any], today: dt.date) -> list[Candidate]:
 
 
 def fetch_all(
-    http: FeedHttp, *, max_pages: int = DEFAULT_MAX_PAGES, text: str = "*"
+    http: FeedHttp, *, max_pages: int = DEFAULT_MAX_PAGES, text: str = TEXT
 ) -> list[Candidate]:
     out: list[Candidate] = []
     seen: set[str] = set()
-    for page in range(1, max_pages + 1):
+    for page in range(1, min(max_pages, DEFAULT_MAX_PAGES) + 1):
         body = http.post_json(
             page_url(page, text),
             files={
@@ -147,9 +154,9 @@ def fetch_all(
             if c.key not in seen:
                 seen.add(c.key)
                 out.append(c)
-        if not results or len(out) >= MAX_CANDIDATES_PER_SOURCE:
+        if not results or len(out) >= MAX_ITEMS:
             break
         total = as_dict(data).get("totalResults")
         if isinstance(total, int) and page * PAGE_SIZE >= total:
             break
-    return out[:MAX_CANDIDATES_PER_SOURCE]
+    return out[:MAX_ITEMS]
