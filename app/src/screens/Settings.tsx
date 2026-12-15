@@ -1,20 +1,23 @@
 import { useState } from "react";
 import { useApiQuery } from "../lib/hooks";
 import { formatDateTime, label } from "../lib/format";
-import { checkDeadlineAlerts } from "../lib/deadlineAlerts";
+import { checkNotifications, sendTestNotification } from "../lib/notifications";
 import { ensureNotificationPermission, notificationsEnabled, setNotificationsEnabled } from "../lib/notify";
 import { inTauri } from "../lib/tauri";
 import type { Page, RunLog, SummaryStats } from "../lib/types";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { AppearanceCard } from "./settings/AppearanceCard";
+import { AdvisorCard } from "./settings/AdvisorCard";
 import { ApiKeysCard } from "./settings/ApiKeysCard";
 import { BackupRestore } from "../components/BackupRestore";
 import { Card, ErrorBox, Loading } from "../components/ui";
 import { PageHeader } from "../components/PageHeader";
 
-export function SettingsScreen() {
+export function SettingsScreen({ onOpenSources }: { onOpenSources?: () => void } = {}) {
   const [notifOn, setNotifOn] = useState(notificationsEnabled);
+  const [testMsg, setTestMsg] = useState<string | null>(null);
   const stats = useApiQuery<SummaryStats>("/stats/summary");
   const runs = useApiQuery<Page<RunLog>>("/run-log?limit=5");
 
@@ -22,7 +25,12 @@ export function SettingsScreen() {
     if (on && inTauri() && !(await ensureNotificationPermission())) return;
     setNotificationsEnabled(on);
     setNotifOn(on);
-    if (on && inTauri()) void checkDeadlineAlerts().catch(() => undefined);
+    if (on && inTauri()) void checkNotifications();
+  }
+
+  async function sendTest() {
+    const ok = await sendTestNotification();
+    setTestMsg(ok ? "Test notification sent." : inTauri() ? "Could not send. Check your system notification settings." : "Notifications work only in the desktop app.");
   }
 
   return (
@@ -30,18 +38,21 @@ export function SettingsScreen() {
       <PageHeader eyebrow="Preferences" title="Settings" />
       <AppearanceCard />
       <Card className="max-w-2xl">
+        <h2 className="mb-2 text-lg font-semibold">Notifications</h2>
         <div className="flex min-h-9 items-center gap-3">
           <Switch id="notif" checked={notifOn} onCheckedChange={(on) => void toggleNotifications(on)} />
           <Label htmlFor="notif">Desktop notifications</Label>
         </div>
-        <p className="text-sm text-muted">Tells you when a collection run finds new opportunities, and when a tracked application is due within 7 days.</p>
+        <p className="text-sm text-muted">Tells you when a collection run finds new opportunities, and when a tracked application is due in 7, 3 and 1 days, and when new strong matches appear.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button type="button" variant="outline" size="sm" disabled={!notifOn} onClick={() => void sendTest()}>Send test notification</Button>
+          <p role="status" className="text-sm text-muted">{testMsg}</p>
+        </div>
       </Card>
-      <p className="max-w-2xl text-sm text-muted">University page discovery (which universities, and how many per run) is set on the Sources screen.</p>
+      <p className="max-w-2xl text-sm text-muted">University page discovery (which universities, and how many per run) is set on the{" "}
+        {onOpenSources ? <button type="button" onClick={onOpenSources} className="rounded-sm text-accent underline underline-offset-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">Sources screen</button> : "Sources screen"}.</p>
       <ApiKeysCard />
-      <Card>
-        <h2 className="mb-2 text-lg font-semibold">AI</h2>
-        <p className="text-muted">AI is optional and off. Everything here works without it. AI provider settings come later.</p>
-      </Card>
+      <AdvisorCard />
       <BackupRestore onRestored={() => { stats.reload(); runs.reload(); }} />
       <section aria-label="Collected data">
         <h2 className="mb-2 text-lg font-semibold">Collected data</h2>

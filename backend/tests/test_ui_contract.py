@@ -239,7 +239,9 @@ def test_bootstrap_returns_202_and_runs_in_background(api, monkeypatch):
     t0 = time.time()
     r = api.post("/automation/bootstrap")
     assert r.status_code == 202 and time.time() - t0 < 2
-    assert r.json() == {
+    body = r.json()
+    assert body.pop("job_id")
+    assert body == {
         "started": ["feeds", "universities", "professors", "trends"],
         "skipped": [],
     }

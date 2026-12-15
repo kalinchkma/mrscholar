@@ -4,6 +4,7 @@ import datetime as dt
 from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy.engine import Engine
 from sqlmodel import Session, col, delete, select
 
 from ..linking import UniversityIndex
@@ -14,6 +15,7 @@ from ..models import (
     OpportunitySource,
     Source,
 )
+from . import normalize as nz
 from .candidate import Candidate
 
 # Fields compared on re-runs. Empty or unknown new values never overwrite known old ones.
@@ -263,3 +265,24 @@ def upsert_candidates(
             result.changed += 1
         session.add(existing)
     return result
+
+
+def normalize_existing(engine: Engine) -> int:
+    """Rewrite country and field values of existing opportunities to the canonical forms
+    (ISO alpha-2 codes, vocabulary field names). Unknown values are kept. Idempotent: a second
+    run changes nothing. Returns the number of rows changed."""
+    changed = 0
+    with Session(engine) as session:
+        for opp in session.exec(select(Opportunity)).all():
+            country = nz.normalize_country(opp.country)
+            fields = nz.normalize_fields(opp.fields)
+            dirty = False
+            if country != opp.country:
+                opp.country, dirty = country, True
+            if fields != list(opp.fields or []):
+                opp.fields, dirty = fields, True
+            if dirty:
+                session.add(opp)
+                changed += 1
+        session.commit()
+    return changed

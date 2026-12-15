@@ -12,6 +12,7 @@ router = APIRouter(prefix="/automation", tags=["automation"])
 class BootstrapOut(BaseModel):
     started: list[str]
     skipped: list[str]
+    job_id: str | None = None
 
 
 class SourceStatus(BaseModel):
@@ -52,13 +53,15 @@ class StatusOut(BaseModel):
     discovery: DiscoveryProgress
 
 
-@router.post("/bootstrap", response_model=BootstrapOut, status_code=202)
+@router.post(
+    "/bootstrap", response_model=BootstrapOut, response_model_exclude_none=True, status_code=202
+)
 def bootstrap(request: Request):
     """Returns at once; feeds, universities, professors and trends run in a background thread."""
-    started, skipped = start_bootstrap(
+    started, skipped, job_id = start_bootstrap(
         request.app.state.engine, request.app.state.settings.data_dir
     )
-    return {"started": started, "skipped": skipped}
+    return {"started": started, "skipped": skipped, "job_id": job_id}
 
 
 @router.get("/status", response_model=StatusOut)

@@ -688,6 +688,7 @@ def test_startup_backfill_links_existing_rows(tmp_path):
         s.commit()
     app.state.engine.dispose()
     app2 = create_app(settings)
+    app2.state.link_thread.join(5)  # the backfill runs in the background
     with TestClient(app2, headers={"Authorization": f"Bearer {TOKEN}"}) as c:
         item = c.get("/opportunities").json()["items"][0]
         assert item["university_name"] == "University of Oxford"

@@ -14,7 +14,7 @@
 ## Versions (checked 2026-12-14; pin these)
 Tauri 2.13.1 (crate + @tauri-apps/cli; do NOT use 3.0 alpha), create-tauri-app 4.7.5, React 19.3.1, Vite 8.4.2,
 Tailwind 4.3.5 via @tailwindcss/vite (no tailwind.config.js), FastAPI 0.168.0, uvicorn 0.56.0, SQLModel 0.0.50,
-httpx 0.29.0, selectolax 1.0.2, feedparser 6.0.14, trafilatura 2.4.0, dateparser 1.5.1, pyalex 0.21,
+httpx 0.29.0, anthropic 2.21.0 (official SDK, AI Advisor), selectolax 1.0.2, feedparser 6.0.14, trafilatura 2.4.0, dateparser 1.5.1, pyalex 0.21,
 APScheduler 3.11.3 (3.x line), PyInstaller 6.22.3, pytest 9.2.0, ruff 0.17.7.
 
 ## Sidecar rules

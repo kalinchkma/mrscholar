@@ -11,6 +11,19 @@
         "title": "AcceptingStatus",
         "type": "string"
       },
+      "AnswerOut": {
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "title": "AnswerOut",
+        "type": "object"
+      },
       "ApplicationIn": {
         "additionalProperties": false,
         "properties": {
@@ -206,8 +219,42 @@
         "title": "ApplicationStage",
         "type": "string"
       },
+      "AskIn": {
+        "properties": {
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryItem"
+            },
+            "maxItems": 20,
+            "title": "History",
+            "type": "array"
+          },
+          "question": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "AskIn",
+        "type": "object"
+      },
       "BootstrapOut": {
         "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
           "skipped": {
             "items": {
               "type": "string"
@@ -343,6 +390,17 @@
       },
       "CollectRunOut": {
         "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
           "run_id": {
             "title": "Run Id",
             "type": "integer"
@@ -825,6 +883,17 @@
       },
       "DiscoveryStarted": {
         "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
           "university_ids": {
             "items": {
               "type": "integer"
@@ -1225,6 +1294,29 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HistoryItem": {
+        "properties": {
+          "content": {
+            "maxLength": 4000,
+            "title": "Content",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "HistoryItem",
         "type": "object"
       },
       "IdName": {
@@ -5143,6 +5235,39 @@
         "title": "PdfInfo",
         "type": "object"
       },
+      "PresetOut": {
+        "properties": {
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "default_model": {
+            "title": "Default Model",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "needs_key": {
+            "title": "Needs Key",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "default_model",
+          "base_url",
+          "needs_key"
+        ],
+        "title": "PresetOut",
+        "type": "object"
+      },
       "ProfessorFacets": {
         "properties": {
           "accepting_statuses": {
@@ -5831,6 +5956,17 @@
             ],
             "title": "Experience Years"
           },
+          "nationalities": {
+            "default": [],
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Nationalities",
+            "type": "array"
+          },
           "nationality": {
             "anyOf": [
               {
@@ -5933,6 +6069,17 @@
               }
             ],
             "title": "Experience Years"
+          },
+          "nationalities": {
+            "default": [],
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Nationalities",
+            "type": "array"
           },
           "nationality": {
             "anyOf": [
@@ -6462,6 +6609,67 @@
         "title": "SettingRead",
         "type": "object"
       },
+      "SettingsIn": {
+        "properties": {
+          "base_url": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Base Url",
+            "type": "string"
+          },
+          "model": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "maxLength": 31,
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "title": "SettingsIn",
+        "type": "object"
+      },
+      "SettingsOut": {
+        "properties": {
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "has_key": {
+            "title": "Has Key",
+            "type": "boolean"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "base_url",
+          "has_key"
+        ],
+        "title": "SettingsOut",
+        "type": "object"
+      },
       "SignalIn": {
         "additionalProperties": false,
         "properties": {
@@ -6975,6 +7183,47 @@
           "text"
         ],
         "title": "SimilarityCheckIn",
+        "type": "object"
+      },
+      "SopIn": {
+        "properties": {
+          "opportunity_id": {
+            "anyOf": [
+              {
+                "maximum": 4.611686018427388e+18,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opportunity Id"
+          },
+          "text": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SopIn",
+        "type": "object"
+      },
+      "SopOut": {
+        "properties": {
+          "feedback": {
+            "title": "Feedback",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feedback"
+        ],
+        "title": "SopOut",
         "type": "object"
       },
       "SourceCategory": {
@@ -7744,6 +7993,24 @@
           "built_in"
         ],
         "title": "TemplateRead",
+        "type": "object"
+      },
+      "TestOut": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "message"
+        ],
+        "title": "TestOut",
         "type": "object"
       },
       "Tier": {
@@ -8648,6 +8915,215 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/advisor/ask": {
+      "post": {
+        "operationId": "ask_advisor_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ask",
+        "tags": [
+          "advisor"
+        ]
+      }
+    },
+    "/advisor/providers": {
+      "get": {
+        "operationId": "providers_advisor_providers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PresetOut"
+                  },
+                  "title": "Response Providers Advisor Providers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Providers",
+        "tags": [
+          "advisor"
+        ]
+      }
+    },
+    "/advisor/settings": {
+      "get": {
+        "operationId": "get_settings_advisor_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Settings",
+        "tags": [
+          "advisor"
+        ]
+      },
+      "put": {
+        "operationId": "put_settings_advisor_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Settings",
+        "tags": [
+          "advisor"
+        ]
+      }
+    },
+    "/advisor/sop-review": {
+      "post": {
+        "operationId": "sop_review_advisor_sop_review_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SopIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SopOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sop Review",
+        "tags": [
+          "advisor"
+        ]
+      }
+    },
+    "/advisor/strategy": {
+      "post": {
+        "operationId": "strategy_advisor_strategy_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Strategy",
+        "tags": [
+          "advisor"
+        ]
+      }
+    },
+    "/advisor/test": {
+      "post": {
+        "operationId": "test_connection_advisor_test_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Test Connection",
+        "tags": [
+          "advisor"
+        ]
+      }
+    },
     "/applications": {
       "get": {
         "operationId": "list_applications_applications_get",

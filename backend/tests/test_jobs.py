@@ -349,7 +349,7 @@ def test_scan_signals_validation_errors_stay_synchronous(api):
 def test_collect_run_is_registered_with_progress_and_result(api):
     api.app.state.collect_fetcher_factory = mock_factory()
     r = api.post("/collect/run", json={"force": True})
-    assert r.status_code == 202 and set(r.json()) == {"run_id"}
+    assert r.status_code == 202 and set(r.json()) == {"run_id", "job_id"}
     wait_idle()
     (job,) = [j for j in api.get("/jobs").json() if j["kind"] == "collect"]
     snap = done(job["id"])
@@ -390,7 +390,7 @@ def test_discovery_run_is_registered_with_progress(api):
         s.add_all(rows)
         s.commit()
     r = api.post("/discovery/universities/run?limit=3")
-    assert r.status_code == 202 and set(r.json()) == {"university_ids"}
+    assert r.status_code == 202 and set(r.json()) == {"university_ids", "job_id"}
     (job,) = [j for j in api.get("/jobs").json() if j["kind"] == "discovery"]
     snap = done(job["id"])
     assert snap["status"] == "done"

@@ -68,7 +68,7 @@ function useAutomationStatus() {
   return { status, error, refresh };
 }
 
-export function AutomationCard() {
+export function AutomationCard({ onOpenSources }: { onOpenSources?: () => void } = {}) {
   const { status, error, refresh } = useAutomationStatus();
   const [starting, setStarting] = useState(false);
   const [note, setNote] = useState("");
@@ -155,7 +155,7 @@ export function AutomationCard() {
                         <div className="mt-2 space-y-1">
                           <Progress value={progressPercent(status.discovery.universities_checked, status.discovery.universities_total)} aria-label="University pages progress" />
                           <p className="text-xs text-fg">{progressText(status.discovery)}</p>
-                          <p className="text-xs text-muted">{scheduleNote(status.discovery)} (change on the Sources screen)</p>
+                          <p className="text-xs text-muted">{scheduleNote(status.discovery)} (<button type="button" onClick={onOpenSources} className="rounded-sm text-accent underline underline-offset-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">change on the Sources screen</button>)</p>
                         </div>
                       )}
                     </div>

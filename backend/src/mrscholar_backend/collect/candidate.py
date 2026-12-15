@@ -148,9 +148,9 @@ def finalize(c: Candidate) -> Candidate | None:
     c.documents = [d for d in (nz.clean(x, 100) for x in c.documents[:30]) if d]
     c.documents = list(dict.fromkeys(c.documents))[:20]
     c.fee_waiver_text = nz.clean(c.fee_waiver_text, nz.MAX_TEXT)
-    c.country = nz.country_code(c.country)
+    c.country = nz.normalize_country(c.country)
     c.degree_levels = list(dict.fromkeys(c.degree_levels))[:20]
-    c.fields = [f for f in (nz.clean(x, nz.MAX_SHORT) for x in c.fields) if f][:50]
+    c.fields = nz.normalize_fields(c.fields)[:50]
     c.app_fee_currency = _currency(c.app_fee_currency)
     if c.app_fee_amount is not None and not (0 <= c.app_fee_amount <= 1e9):
         c.app_fee_amount = None

@@ -75,6 +75,7 @@ class CollectRunIn(BaseModel):
 
 class CollectRunOut(BaseModel):
     run_id: int
+    job_id: str | None = None
 
 
 class FailingSource(BaseModel):
@@ -133,7 +134,7 @@ def start_collect(
         force=body.force,
         fetcher_factory=factory,
     )
-    return {"run_id": run_id}
+    return {"run_id": run_id, "job_id": handle.id}
 
 
 @router.get("/status", response_model=CollectStatus)

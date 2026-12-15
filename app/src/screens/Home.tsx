@@ -29,14 +29,14 @@ function Feed({ title, path, onOpen, emptyText }: { title: string; path: string;
   );
 }
 
-export function Home({ filters, onOpen, onBrowse }: { filters: OppFilters; onOpen: (id: number) => void; onBrowse: () => void }) {
+export function Home({ filters, onOpen, onBrowse, onOpenSources }: { filters: OppFilters; onOpen: (id: number) => void; onBrowse: () => void; onOpenSources?: () => void }) {
   // The feed uses the interest-based defaults, but not the search box or sort.
   const base = { ...filters, q: "" };
   const webinars = useApiQuery<Page<Webinar>>(`/webinars?limit=5&starts_from=${encodeURIComponent(new Date().toISOString())}`);
   return (
     <div>
       <PageHeader eyebrow="Your overview" title="Home" actions={<Button onClick={onBrowse}>Browse all opportunities</Button>} />
-      <AutomationCard />
+      <AutomationCard onOpenSources={onOpenSources} />
       <Feed title="Closing soon" path={`/opportunities/closing-soon?${filtersToQuery({ ...base, sort: "deadline" }, { days: 14, limit: 6 })}`} onOpen={onOpen} emptyText="Nothing closes in the next 14 days with your filters." />
       <Feed title="New this week" path={`/opportunities/new?${filtersToQuery({ ...base, sort: "newest" }, { days: 7, limit: 6 })}`} onOpen={onOpen} emptyText="No new opportunities this week with your filters." />
       <Feed title="Free to apply" path={`/opportunities?${filtersToQuery({ ...base, free_to_apply: true, sort: "deadline" }, { limit: 6, status: "active" })}`} onOpen={onOpen} emptyText="No free-to-apply opportunities match your filters." />

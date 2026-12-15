@@ -7,7 +7,7 @@ import { resetConnection } from "./api";
 import { needsOnboarding, saveOnboarding, startDiscovery } from "./onboarding";
 
 const fetchMock = vi.fn();
-const emptyProfile = { cgpa: null, cgpa_scale: null, degree: null, experience_notes: null, experience_years: null, nationality: null, start_year: null, tests: {}, updated_at: "2026-01-01T00:00:00Z" };
+const emptyProfile = { cgpa: null, cgpa_scale: null, degree: null, experience_notes: null, experience_years: null, nationality: null, nationalities: [], start_year: null, tests: {}, updated_at: "2026-01-01T00:00:00Z" };
 const ok = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 beforeEach(() => {
@@ -27,13 +27,13 @@ describe("saveOnboarding", () => {
 
     const ip = await saveOnboarding({
       opportunityTypes: ["phd"], fields: ["Robotics"], topics: ["control"], fundingNeed: "full_only",
-      freeOnly: true, countries: ["Germany"], nationality: " Egyptian ", degree: "BSc CS",
+      freeOnly: true, countries: ["Germany"], nationalities: [" Egyptian ", "Germany"], degree: "BSc CS",
     });
     expect(ip.id).toBe(5);
 
     const calls = fetchMock.mock.calls.map(([url, init]) => [init?.method ?? "GET", String(url).replace("http://127.0.0.1:9", "")]);
     expect(calls).toEqual([["GET", "/profile"], ["PUT", "/profile"], ["POST", "/interest-profiles"], ["PUT", "/settings/onboarding_done"]]);
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ nationality: "Egyptian", degree: "BSc CS" });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ nationality: "Egyptian", nationalities: ["Egyptian", "Germany"], degree: "BSc CS" });
     expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({
       name: "My interests", active: true, countries: ["Germany"], fields: ["Robotics"], topics: ["control"],
       opportunity_types: ["phd"], tiers: [], free_only: true, funding_need: "full_only",
@@ -45,7 +45,7 @@ describe("saveOnboarding", () => {
   it("fails without marking onboarding done when the API rejects the answers", async () => {
     fetchMock.mockResolvedValueOnce(ok(emptyProfile)).mockResolvedValueOnce(ok({}, 422));
     await expect(
-      saveOnboarding({ opportunityTypes: [], fields: [], topics: [], fundingNeed: "partial_ok", freeOnly: false, countries: [], nationality: "", degree: "" }),
+      saveOnboarding({ opportunityTypes: [], fields: [], topics: [], fundingNeed: "partial_ok", freeOnly: false, countries: [], nationalities: [], degree: "" }),
     ).rejects.toThrow("422");
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -61,7 +61,7 @@ describe("saveOnboarding targets", () => {
       .mockResolvedValueOnce(ok({ key: "onboarding_done", value: "true" }));
     await saveOnboarding({
       opportunityTypes: [], fields: [], topics: [], fundingNeed: "partial_ok", freeOnly: false, countries: [],
-      nationality: "", degree: "", targetIds: [1, 2],
+      nationalities: [], degree: "", targetIds: [1, 2],
     });
     const calls = fetchMock.mock.calls.map(([url, init]) => [init?.method ?? "GET", String(url).replace("http://127.0.0.1:9", "")]);
     expect(calls.slice(3)).toEqual([["PUT", "/targets/universities"], ["PUT", "/settings/onboarding_done"]]);
@@ -111,7 +111,7 @@ describe("saveOnboarding funding types", () => {
       .mockResolvedValueOnce(ok({ key: "onboarding_done", value: "true" }));
     await saveOnboarding({
       opportunityTypes: [], fields: [], topics: [], fundingTypes: ["full", "stipend"], tiers: ["top"],
-      freeOnly: false, countries: [], nationality: "", degree: "",
+      freeOnly: false, countries: [], nationalities: [], degree: "",
     });
     const body = JSON.parse(fetchMock.mock.calls[2][1].body);
     expect(body).toMatchObject({ funding_types: ["full", "stipend"], tiers: ["top"] });

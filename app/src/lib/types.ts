@@ -113,6 +113,7 @@ export interface Profile {
   experience_notes: string | null;
   experience_years: number | null;
   nationality: string | null;
+  nationalities: string[];
   start_year: number | null;
   tests: Record<string, unknown>;
   updated_at?: string;

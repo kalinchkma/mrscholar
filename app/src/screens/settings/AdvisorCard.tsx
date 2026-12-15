@@ -1,0 +1,142 @@
+import { useEffect, useState } from "react";
+import { Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { getProviders, getSettings, saveSettings, SECRET_NAME, testConnection, type AdvisorProvider, type AdvisorSettings } from "../../lib/advisor";
+import { setSecret } from "../../lib/secrets";
+import { inTauri } from "../../lib/tauri";
+
+const SELECT_CLASS = "min-h-9 w-full max-w-sm rounded-md border border-line bg-surface px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
+
+export function AdvisorCard() {
+  const desktop = inTauri();
+  const [providers, setProviders] = useState<AdvisorProvider[] | null>(null);
+  const [saved, setSaved] = useState<AdvisorSettings | null>(null);
+  const [provider, setProvider] = useState("");
+  const [model, setModel] = useState("");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [keyChanged, setKeyChanged] = useState(false);
+
+  useEffect(() => {
+    let gone = false;
+    Promise.all([getProviders(), getSettings()])
+      .then(([p, s]) => {
+        if (gone) return;
+        setProviders(p);
+        setSaved(s);
+        setProvider(s.provider ?? "");
+        setModel(s.model ?? "");
+        setBaseUrl(s.base_url ?? "");
+      })
+      .catch(() => !gone && setStatus({ ok: false, text: "Could not load the AI settings." }));
+    return () => {
+      gone = true;
+    };
+  }, []);
+
+  const current = providers?.find((p) => p.id === provider);
+
+  function pick(id: string) {
+    setProvider(id);
+    setModel("");
+    setBaseUrl("");
+    setStatus(null);
+  }
+
+  async function save() {
+    if (!provider) return;
+    setBusy(true);
+    setStatus(null);
+    try {
+      let keyOk = true;
+      const k = key.trim();
+      if (k && current?.needs_key) {
+        try {
+          await setSecret(SECRET_NAME, k);
+          setKeyChanged(true);
+        } catch {
+          keyOk = false;
+        }
+      }
+      setKey("");
+      const s = await saveSettings({ provider, model, base_url: baseUrl });
+      setSaved(s);
+      setModel(s.model ?? "");
+      setBaseUrl(s.base_url ?? "");
+      setStatus(keyOk ? { ok: true, text: "Saved." } : { ok: false, text: "Settings saved, but the key could not be stored." });
+    } catch (e) {
+      setStatus({ ok: false, text: e instanceof Error ? e.message : "Could not save." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function test() {
+    setBusy(true);
+    setStatus(null);
+    try {
+      const r = await testConnection();
+      setStatus({ ok: r.ok, text: r.message });
+    } catch (e) {
+      setStatus({ ok: false, text: e instanceof Error ? e.message : "Test failed." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="max-w-2xl gap-4 border-line py-4" aria-label="AI Advisor settings">
+      <CardHeader className="px-4">
+        <CardTitle className="flex items-center gap-2 text-lg"><Sparkles className="size-4" aria-hidden="true" />AI Advisor</CardTitle>
+        <CardDescription className="text-muted">Optional. Pick a local or cloud model for the AI Advisor. Everything else in MrScholar works without it.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 px-4">
+        <div className="space-y-1">
+          <Label htmlFor="ai-provider">Provider</Label>
+          <select id="ai-provider" className={SELECT_CLASS} value={provider} disabled={!providers} onChange={(e) => pick(e.target.value)}>
+            <option value="">Off (no provider)</option>
+            {providers?.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+        </div>
+        {current && (
+          <>
+            {current.id === "ollama" && <p className="text-sm text-muted">Runs locally; install Ollama and pull a model.</p>}
+            <div className="space-y-1">
+              <Label htmlFor="ai-model">Model</Label>
+              <Input id="ai-model" className="max-w-sm" maxLength={200} value={model} placeholder={current.default_model || "Model name"} onChange={(e) => setModel(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="ai-base-url">Base URL{current.id === "custom" ? "" : " (optional)"}</Label>
+              <Input id="ai-base-url" className="max-w-sm" maxLength={500} inputMode="url" value={baseUrl} placeholder={current.base_url || "https://..."} onChange={(e) => setBaseUrl(e.target.value)} />
+            </div>
+            {current.needs_key && (
+              <div className="space-y-1">
+                <Label htmlFor="ai-key">API key</Label>
+                {desktop ? (
+                  <Input id="ai-key" type="password" autoComplete="off" spellCheck={false} maxLength={4096} className="max-w-sm" value={key}
+                    placeholder={saved?.has_key ? "Key saved - enter a new key to replace it" : "Paste your key"} onChange={(e) => setKey(e.target.value)} />
+                ) : (
+                  <p className="text-sm text-muted">Keys can only be stored in the desktop app.</p>
+                )}
+                {saved?.has_key && <p className="text-sm text-muted">Key saved</p>}
+              </div>
+            )}
+          </>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" disabled={busy || !provider} onClick={() => void save()}>Save</Button>
+          <Button type="button" variant="outline" disabled={busy || !saved?.provider} onClick={() => void test()}>Test connection</Button>
+        </div>
+        <div aria-live="polite">
+          {status && <p role={status.ok ? "status" : "alert"} className={status.ok ? "text-sm" : "text-sm text-danger"}>{status.text}</p>}
+          {keyChanged && <p role="status" className="text-sm font-medium">Restart MrScholar to apply.</p>}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

@@ -1,6 +1,7 @@
 import hmac
 import logging
 import os
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -18,6 +19,7 @@ from .collect.automation import schedule_first_start_bootstrap
 from .collect.feeds import take_grants_key
 from .collect.registry import ensure_builtin_sources
 from .collect.scheduler import start_scheduler, stop_scheduler
+from .collect.store import normalize_existing
 from .config import ALLOWED_ORIGINS, Settings
 from .content import load_builtin_content
 from .db import check_db, create_db_engine, init_db
@@ -28,8 +30,22 @@ from .research.pdfstore import sweep_incoming
 log = logging.getLogger("mrscholar.app")
 
 
+_link_lock = threading.Lock()
+_link_running: set[int] = set()
+
+
+def _normalize_rows(engine: Engine) -> None:
+    """One idempotent pass: canonical country codes and field names on older rows."""
+    try:
+        changed = normalize_existing(engine)
+        if changed:
+            log.info("normalized %d opportunities", changed)
+    except Exception:
+        log.warning("could not normalize existing opportunities", exc_info=True)
+
+
 def _link_universities(engine: Engine) -> None:
-    """One idempotent pass at startup: link opportunities that have no university yet."""
+    """One idempotent pass: link opportunities that have no university yet."""
     try:
         with Session(engine) as session:
             linked = backfill_university_links(session)
@@ -40,6 +56,35 @@ def _link_universities(engine: Engine) -> None:
         log.warning("could not link opportunities to universities", exc_info=True)
 
 
+def start_link_backfill(engine: Engine) -> threading.Thread | None:
+    """Run the university backfill in a daemon thread so startup does not wait for it.
+
+    Returns the thread, or None when a backfill for this engine is already running."""
+    key = id(engine)
+    with _link_lock:
+        if key in _link_running:
+            return None
+        _link_running.add(key)
+
+    def _main() -> None:
+        try:
+            _normalize_rows(engine)
+            _link_universities(engine)
+        finally:
+            with _link_lock:
+                _link_running.discard(key)
+
+    thread = threading.Thread(target=_main, name="mrscholar-link-backfill", daemon=True)
+    try:
+        thread.start()
+    except Exception:
+        with _link_lock:
+            _link_running.discard(key)
+        log.warning("could not start the university link backfill", exc_info=True)
+        return None
+    return thread
+
+
 def create_app(settings: Settings) -> FastAPI:
     engine = create_db_engine(settings)
     init_db(engine)
@@ -47,7 +92,7 @@ def create_app(settings: Settings) -> FastAPI:
     if not os.environ.get("MRSCHOLAR_SKIP_BUILTIN_SOURCES"):  # tests that need an empty table
         with Session(engine) as session:
             ensure_builtin_sources(session)
-    _link_universities(engine)
+    link_thread = start_link_backfill(engine)
     take_grants_key()  # move the Grants.gov key out of os.environ, like the other API keys
     expected = settings.token.encode("utf-8")
 
@@ -76,6 +121,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.settings = settings
     app.state.engine = engine
     app.state.gate = MaintenanceGate()
+    app.state.link_thread = link_thread
 
     @app.middleware("http")
     async def require_token(request: Request, call_next: RequestResponseEndpoint) -> Response:

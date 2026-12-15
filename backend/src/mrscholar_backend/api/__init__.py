@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from . import (
+    advisor,
     automation,
     backup,
     collect,
@@ -57,6 +58,7 @@ def build_api_router() -> APIRouter:
         targets.router,
         automation.router,
         jobs.router,
+        advisor.router,
     ):
         api.include_router(r)
     return api

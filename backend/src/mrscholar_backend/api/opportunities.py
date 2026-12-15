@@ -1,5 +1,6 @@
 """Opportunities: CRUD, filtered search and the closing-soon / new views."""
 
+import heapq
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any
@@ -52,8 +53,8 @@ TRACKED = (
 )
 OpportunityPatch = s.partial(s.OpportunityWrite, "OpportunityPatch")
 
-# sort=match ranks at most this many rows (the newest ones that pass the filters).
-MATCH_SORT_CAP = 2_000
+# sort=match scores every row that passes the filters, this many at a time.
+MATCH_BATCH = 500
 # Candidate rows loaded to rank similar opportunities and professors.
 RELATED_POOL = 500
 RelatedLimit = Annotated[int, Query(ge=1, le=20)]
@@ -318,17 +319,33 @@ def _list(session: Session, f: OppFilters, page: Pagination) -> dict[str, Any]:
 
 
 def _list_by_match(session: Session, f: OppFilters, page: Pagination) -> dict[str, Any]:
-    """Best match first. The score is computed in Python (it reads several tables and the
-    profile), so SQL cannot order by it. Trade-off: only the newest ``MATCH_SORT_CAP`` rows that
-    pass the filters are ranked, then paged here; ``total`` still counts every filtered row, and
-    pages past the cap are empty. Without an active interest profile the order stays newest
-    first. Ties keep the newest-first order."""
+    """Best match first, across every row that passes the filters. The score is computed in
+    Python (it reads several tables and the profile), so SQL cannot order by it. Rows are scored
+    in batches of ``MATCH_BATCH`` and only the best ``offset + limit`` are kept, so memory stays
+    bounded. Without an active interest profile the order stays newest first. Ties keep the
+    newest-first order."""
     stmt = build_query(f)
-    total = session.exec(select(func.count()).select_from(stmt.order_by(None).subquery())).one()
-    rows = list(session.exec(stmt.limit(MATCH_SORT_CAP)).all())
-    reads = build_reads(session, rows, with_match=True)
-    reads.sort(key=lambda r: -(r["match"]["score"] if r["match"] else 0))
-    return make_page(reads[page.offset : page.offset + page.limit], int(total), page)
+    total = int(
+        session.exec(select(func.count()).select_from(stmt.order_by(None).subquery())).one()
+    )
+    if _match_context(session) is None:
+        rows, _ = paginate(session, stmt, page)
+        return make_page(build_reads(session, rows, with_match=True), total, page)
+    keep = page.offset + page.limit
+    best: list[tuple[int, int, dict[str, Any]]] = []  # (-score, position, read)
+    position = 0
+    while position < total:
+        rows = list(session.exec(stmt.offset(position).limit(MATCH_BATCH)).all())
+        if not rows:
+            break
+        batch = [
+            (-(r["match"]["score"] if r["match"] else 0), position + i, r)
+            for i, r in enumerate(build_reads(session, rows, with_match=True))
+        ]
+        position += len(rows)
+        best = heapq.nsmallest(keep, best + batch, key=lambda x: (x[0], x[1]))
+    window = [r for _, _, r in best[page.offset : keep]]
+    return make_page(window, total, page)
 
 
 # Fixed paths first so they are not captured by /{item_id}.

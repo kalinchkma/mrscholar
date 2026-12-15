@@ -63,7 +63,7 @@ def test_run_and_list(client):
         s.commit()
         uid = u.id
     r = client.post(f"/discovery/universities/run?university_id={uid}")
-    assert r.status_code == 202 and r.json() == {"university_ids": [uid]}
+    assert r.status_code == 202 and r.json()["university_ids"] == [uid] and r.json()["job_id"]
     for _ in range(50):
         runs = client.get("/discovery/runs?kind=university_pages").json()
         if runs["total"] and runs["items"][0]["status"] != "running":

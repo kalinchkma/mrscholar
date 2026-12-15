@@ -148,17 +148,211 @@ COUNTRIES: dict[str, str] = {
     "united arab emirates": "AE", "saudi arabia": "SA", "qatar": "QA", "brazil": "BR",
     "mexico": "MX", "south africa": "ZA", "european union": "EU", "europe": "EU",
 }  # fmt: skip
-_ISO2 = re.compile(r"^[A-Z]{2}$")
+_ISO2 = re.compile(r"^[A-Za-z]{2}$")
+_ALIASES = {
+    "us": "US", "u s": "US", "u s a": "US", "united states of america": "US", "america": "US",
+    "uk": "GB", "u k": "GB", "great britain": "GB", "britain": "GB", "wales": "GB",
+    "northern ireland": "GB", "uae": "AE", "eu": "EU", "e u": "EU",
+    "european union": "EU", "europe": "EU", "pan-european": "EU", "south korea": "KR",
+    "russia": "RU", "vietnam": "VN", "iran": "IR", "czech republic": "CZ", "ivory coast": "CI",
+}  # fmt: skip
+_NAME_TO_CODE: dict[str, str] | None = None
+_CODES_SET: frozenset[str] = frozenset()
+_NON_ALNUM = re.compile(r"[^a-z0-9\u00c0-\uffff-]+")
+
+
+def _country_key(value: str) -> str:
+    """Lowercase, dots/commas/'the' removed: 'U.S.' -> 'u s', 'The Netherlands' -> 'netherlands'."""
+    key = _NON_ALNUM.sub(" ", value.lower()).strip()
+    return key.removeprefix("the ") if key.startswith("the ") else key
+
+
+def _country_tables() -> dict[str, str]:
+    global _NAME_TO_CODE, _CODES_SET
+    if _NAME_TO_CODE is None:
+        from ..vocab_data import COUNTRIES as VOCAB
+
+        table = {_country_key(c["name"]): c["code"] for c in VOCAB}
+        _CODES_SET = frozenset(c["code"] for c in VOCAB)
+        for name, code in COUNTRIES.items():
+            table[_country_key(name)] = code
+        for name, code in _ALIASES.items():
+            table[_country_key(name)] = code
+        _NAME_TO_CODE = table
+    return _NAME_TO_CODE
 
 
 def country_code(value: str | None) -> str | None:
-    """ISO-3166 alpha-2 for a country name or code (EU for the European Union), else None."""
+    """ISO-3166 alpha-2 for a country name, alias or code (EU for Europe-wide), else None."""
     if not value:
         return None
     v = _CONTROL.sub("", value).strip()
-    if _ISO2.match(v):
-        return v
-    return COUNTRIES.get(v.lower())
+    if not v or len(v) > MAX_SHORT:
+        return None
+    table = _country_tables()
+    code = table.get(_country_key(v))
+    if code:
+        return code
+    if _ISO2.match(v) and v.upper() in _CODES_SET:
+        return v.upper()
+    return None
+
+
+def normalize_country(value: str | None) -> str | None:
+    """The ISO code when the value is a known country; otherwise the cleaned value as given."""
+    if value is None:
+        return None
+    return country_code(value) or clean(value, MAX_SHORT)
+
+
+# --------------------------------------------------------------------------- fields
+
+_FIELD_GROUPS: dict[str, tuple[str, ...]] = {
+    "Computer Science": (
+        "cs",
+        "computing",
+        "informatics",
+        "artificial intelligence",
+        "ai",
+        "machine learning",
+        "data science",
+        "software engineering",
+        "it",
+        "information technology",
+        "cybersecurity",
+    ),
+    "Mathematics": (
+        "maths",
+        "math",
+        "statistics",
+        "applied mathematics",
+    ),
+    "Physics and Astronomy": (
+        "physics",
+        "astronomy",
+        "astrophysics",
+    ),
+    "Agricultural and Biological Sciences": (
+        "biology",
+        "life sciences",
+        "agriculture",
+        "ecology",
+    ),
+    "Biochemistry, Genetics and Molecular Biology": (
+        "biochemistry",
+        "genetics",
+        "molecular biology",
+        "biotechnology",
+    ),
+    "Business, Management and Accounting": (
+        "business",
+        "management",
+        "accounting",
+        "mba",
+    ),
+    "Economics, Econometrics and Finance": (
+        "economics",
+        "finance",
+        "econometrics",
+    ),
+    "Arts and Humanities": (
+        "humanities",
+        "arts",
+        "history",
+        "philosophy",
+        "literature",
+        "linguistics",
+        "languages",
+    ),
+    "Social Sciences": (
+        "social science",
+        "social sciences",
+        "law",
+        "sociology",
+        "political science",
+        "international relations",
+        "public policy",
+        "education",
+        "anthropology",
+    ),
+    "Engineering": (
+        "engineering and technology",
+        "mechanical engineering",
+        "civil engineering",
+        "electrical engineering",
+    ),
+    "Environmental Science": (
+        "environment",
+        "environmental studies",
+        "climate science",
+        "sustainability",
+    ),
+    "Earth and Planetary Sciences": (
+        "earth sciences",
+        "geology",
+        "geosciences",
+    ),
+    "Medicine": (
+        "health",
+        "health sciences",
+        "medical sciences",
+        "medical",
+        "public health",
+        "biomedical sciences",
+    ),
+    "Pharmacology, Toxicology and Pharmaceutics": (
+        "pharmacy",
+        "pharmacology",
+    ),
+    "Materials Science": (
+        "materials",
+        "nanotechnology",
+    ),
+    "Immunology and Microbiology": (
+        "microbiology",
+        "immunology",
+    ),
+    "Chemistry": ("chemical sciences",),
+    "Neuroscience": ("neurosciences",),
+    "Energy": ("renewable energy",),
+    "Veterinary": ("veterinary medicine",),
+}
+_FIELD_SYNONYMS: dict[str, str] = {k: v for v, ks in _FIELD_GROUPS.items() for k in ks}
+_FIELD_TABLE: dict[str, str] | None = None
+
+
+def _field_key(value: str) -> str:
+    return _WS.sub(" ", value.lower().replace("&", " and ")).strip()
+
+
+def _field_table() -> dict[str, str]:
+    global _FIELD_TABLE
+    if _FIELD_TABLE is None:
+        from ..vocab_data import FIELDS
+
+        table: dict[str, str] = {}
+        for f in FIELDS:
+            table[_field_key(f["name"])] = f["name"]
+            for sf in f["subfields"]:
+                table.setdefault(_field_key(sf["name"]), sf["name"])
+        for syn, name in _FIELD_SYNONYMS.items():
+            table[_field_key(syn)] = name
+        _FIELD_TABLE = table
+    return _FIELD_TABLE
+
+
+def normalize_field(value: str | None) -> str | None:
+    """Canonical vocabulary field name for a name or synonym; unknown kept as given."""
+    text = clean(value, MAX_SHORT)
+    if text is None:
+        return None
+    return _field_table().get(_field_key(text), text)
+
+
+def normalize_fields(values: list[str] | None) -> list[str]:
+    """Normalise every entry, drop blanks and duplicates, keep order."""
+    out = [f for f in (normalize_field(v) for v in (values or []) if isinstance(v, str)) if f]
+    return list(dict.fromkeys(out))
 
 
 # --------------------------------------------------------------------------- levels, funding
@@ -213,7 +407,8 @@ def funding_type(text: str) -> str:
 # --------------------------------------------------------------------------- fees
 
 _NO_FEE = re.compile(
-    r"no (?:application )?fee(?: is (?:required|charged|payable))?|"
+    r"no (?:application )?fees?\b(?: is| are)?(?: (?:required|charged|payable))?|"
+    r"free to apply|applying is free|free application|application is free|"
     r"application (?:is )?free(?: of charge)?|free of charge to apply|"
     r"there is no (?:application )?fee|application fee:? (?:is )?(?:free|none|nil|waived)|"
     r"(?:does not|do not|don't) (?:charge|require) (?:an )?application fee",

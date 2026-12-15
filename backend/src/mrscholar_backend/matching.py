@@ -274,19 +274,30 @@ def _degree_signal(opp: Any, profile: Any) -> tuple[str, bool | None, float] | N
 def _nationality_signal(opp: Any, profile: Any) -> tuple[str, bool | None, float]:
     elig = _g(opp, "eligibility") or {}
     nat = elig.get("nationalities") if isinstance(elig, Mapping) else None
-    mine = _g(profile, "nationality")
+    mine_all = _g(profile, "nationalities")
+    mine_list = (
+        [m for m in mine_all if isinstance(m, str) and m.strip()]
+        if isinstance(mine_all, list)
+        else []
+    )
+    single = _g(profile, "nationality")
+    if isinstance(single, str) and single.strip() and single not in mine_list:
+        mine_list.append(single)
     if not nat:
         return _signal("Nationality eligibility is not stated", None, NEUTRAL)
     if nat == "any":
         return _signal("Open to all nationalities", True, 1.0)
     if not isinstance(nat, list):
         return _signal("Restricted to a group of countries: check you qualify", None, NEUTRAL)
-    if not mine or not isinstance(mine, str):
+    if not mine_list:
         return _signal("Restricted by nationality and yours is not set", None, NEUTRAL)
-    mine_codes = country_codes(mine)
     listed = [str(n) for n in nat]
-    if any(n.lower() == mine.strip().lower() or (mine_codes & country_codes(n)) for n in listed):
-        return _signal("Your nationality is eligible", True, 1.0)
+    for mine in mine_list:
+        mine_codes = country_codes(mine)
+        if any(
+            n.lower() == mine.strip().lower() or (mine_codes & country_codes(n)) for n in listed
+        ):
+            return _signal("Your nationality is eligible", True, 1.0)
     return _signal("Your nationality is not in the eligible list", False, 0.05)
 
 

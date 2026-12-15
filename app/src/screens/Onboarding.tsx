@@ -8,6 +8,7 @@ import { markOnboardingDone, saveOnboarding, startDiscovery } from "../lib/onboa
 import { apiJson } from "../lib/api";
 import { nationalityOptions, previewPath, stringOptions } from "../lib/profileOptions";
 import { SearchSelect } from "@/components/SearchSelect";
+import { MultiSelect } from "@/components/MultiSelect";
 import { useVocabOptions } from "./onboarding/hooks";
 import type { InterestProfile, Profile } from "../lib/types";
 import { InterestFields, useVocab, type InterestDraft } from "./onboarding/InterestFields";
@@ -28,7 +29,7 @@ export function Onboarding({ onDone }: { onDone: (ip: InterestProfile | null) =>
   const vocab = useVocab();
   const vo = useVocabOptions();
   const [step, setStep] = useState(0);
-  const [nationality, setNationality] = useState("");
+  const [nationalities, setNationalities] = useState<string[]>([]);
   const [degree, setDegree] = useState("");
   const [draft, setDraft] = useState<InterestDraft>({
     types: [], fields: [], topics: [], countries: [], fundingTypes: ["full", "partial"], tiers: [], freeOnly: false,
@@ -44,7 +45,7 @@ export function Onboarding({ onDone }: { onDone: (ip: InterestProfile | null) =>
   useEffect(() => {
     apiJson<Profile>("/profile")
       .then((p) => {
-        setNationality((n) => n || p.nationality || "");
+        setNationalities((n) => (n.length ? n : (p.nationalities ?? (p.nationality ? [p.nationality] : []))));
         setDegree((d) => d || p.degree || "");
       })
       .catch(() => undefined);
@@ -79,7 +80,7 @@ export function Onboarding({ onDone }: { onDone: (ip: InterestProfile | null) =>
         fundingTypes: draft.fundingTypes,
         tiers: draft.tiers,
         freeOnly: draft.freeOnly,
-        nationality,
+        nationalities,
         degree,
         targetIds: changed ? selected.map(Number) : null,
       });
@@ -136,7 +137,7 @@ export function Onboarding({ onDone }: { onDone: (ip: InterestProfile | null) =>
           {step === 0 && (
             <>
               <SearchSelect label="Current degree" options={stringOptions(vo?.degree_levels)} value={degree} onChange={setDegree} allowCustom placeholder="For example: BSc Computer Science" />
-              <SearchSelect label="Nationality / current country" options={nationalityOptions(vocab)} value={nationality} onChange={setNationality} allowCustom placeholder="Search countries..." />
+              <MultiSelect label="Nationalities" options={nationalityOptions(vocab)} value={nationalities} onChange={setNationalities} allowCustom placeholder="Search countries..." />
             </>
           )}
           {step === 1 && (

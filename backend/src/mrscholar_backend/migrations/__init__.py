@@ -26,6 +26,7 @@ MIGRATION_MODULES = [
     "0006_profile_funding_types",
     "0007_euraxess_disabled_by_default",
     "0008_opportunity_apply_details",
+    "0009_profile_nationalities",
 ]
 
 BASE_VERSION = 1

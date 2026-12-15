@@ -14,7 +14,7 @@ export interface OnboardingAnswers {
   tiers?: string[];
   freeOnly: boolean;
   countries: string[];
-  nationality: string;
+  nationalities: string[];
   degree: string;
   /** Changed target universities. Omit (or null) to leave the targets untouched; [] returns to automatic. */
   targetIds?: number[] | null;
@@ -28,13 +28,15 @@ const json = (body: unknown): RequestInit => ({
 /** Save onboarding answers: profile (PUT /profile), interest profile (POST /interest-profiles), done flag. */
 export async function saveOnboarding(a: OnboardingAnswers): Promise<InterestProfile> {
   const current = await apiJson<Profile>("/profile");
+  const nationalities = a.nationalities.map((n) => n.trim()).filter(Boolean);
   const profile: ProfileIn = {
     cgpa: current.cgpa,
     cgpa_scale: current.cgpa_scale,
     degree: a.degree.trim() || current.degree,
     experience_notes: current.experience_notes,
     experience_years: current.experience_years,
-    nationality: a.nationality.trim() || current.nationality,
+    nationalities: nationalities.length ? nationalities : (current.nationalities ?? []),
+    nationality: nationalities[0] ?? current.nationality,
     start_year: current.start_year,
     tests: current.tests,
   };
@@ -80,7 +82,7 @@ export async function needsOnboarding(): Promise<boolean> {
     apiJson<Page<InterestProfile>>("/interest-profiles?limit=1"),
     apiJson<Profile>("/profile"),
   ]);
-  const hasProfile = !!(profile.degree || profile.nationality || profile.cgpa || profile.experience_notes);
+  const hasProfile = !!(profile.degree || profile.nationality || profile.nationalities?.length || profile.cgpa || profile.experience_notes);
   return ips.total === 0 && !hasProfile;
 }
 

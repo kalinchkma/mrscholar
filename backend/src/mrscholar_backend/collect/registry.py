@@ -127,7 +127,7 @@ DEFAULT_SOURCES: tuple[SourceDef, ...] = (
               "html", "CH", "aga_khan.html", degree_hint=("masters", "phd"),
               title="Aga Khan Foundation International Scholarship Programme"),
     SourceDef("gates_cambridge", "Gates Cambridge Scholarship",
-              "https://www.gatescambridge.org/",
+              "https://www.gatescambridge.org/programme/the-scholarship/",
               "html", "GB", "gates.html", degree_hint=("masters", "phd"),
               title="Gates Cambridge Scholarship"),
     SourceDef("rhodes", "Rhodes Scholarship (Oxford)",

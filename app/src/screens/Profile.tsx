@@ -2,6 +2,7 @@ import { useState } from "react";
 import { apiJson } from "../lib/api";
 import { useApiQuery, jsonInit } from "../lib/hooks";
 import { SearchSelect } from "@/components/SearchSelect";
+import { MultiSelect } from "@/components/MultiSelect";
 import { englishTestOf, fundingTypesOf, nationalityOptions, stringOptions, withEnglishTest, } from "../lib/profileOptions";
 import { useVocabOptions } from "./onboarding/hooks";
 import type { InterestProfile, Page, Profile as ProfileT, ProfileIn } from "../lib/types";
@@ -37,7 +38,6 @@ function ProfileForm({ initial, onSaved }: { initial: ProfileT; onSaved: () => v
   const tests = vo?.english_tests ?? ["IELTS", "TOEFL", "Duolingo", "PTE", "Cambridge", "GRE"];
   const [eng, setEng] = useState(() => englishTestOf(initial.tests, tests));
   const [f, setF] = useState({
-    nationality: initial.nationality ?? "",
     degree: initial.degree ?? "",
     cgpa: str(initial.cgpa),
     cgpa_scale: str(initial.cgpa_scale),
@@ -45,6 +45,7 @@ function ProfileForm({ initial, onSaved }: { initial: ProfileT; onSaved: () => v
     experience_notes: initial.experience_notes ?? "",
     start_year: str(initial.start_year),
   });
+  const [nats, setNats] = useState<string[]>(() => initial.nationalities ?? (initial.nationality ? [initial.nationality] : []));
   const [state, setState] = useState<"idle" | "saving" | "saved" | Error>("idle");
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
 
@@ -52,7 +53,8 @@ function ProfileForm({ initial, onSaved }: { initial: ProfileT; onSaved: () => v
     e.preventDefault();
     setState("saving");
     const body: ProfileIn = {
-      nationality: f.nationality.trim() || null,
+      nationalities: nats.map((n) => n.trim()).filter(Boolean),
+      nationality: nats[0]?.trim() || null,
       degree: f.degree.trim() || null,
       cgpa: num(f.cgpa),
       cgpa_scale: num(f.cgpa_scale),
@@ -73,7 +75,7 @@ function ProfileForm({ initial, onSaved }: { initial: ProfileT; onSaved: () => v
   return (
     <form onSubmit={save}>
       <Card className="grid gap-3 border-line p-4 shadow-sm sm:grid-cols-2">
-        <SearchSelect label="Nationality" options={nationalityOptions(vocab)} value={f.nationality} onChange={set("nationality")} allowCustom placeholder="Search countries..." />
+        <MultiSelect label="Nationalities" options={nationalityOptions(vocab)} value={nats} onChange={setNats} allowCustom placeholder="Search countries..." />
         <SearchSelect label="Current degree" options={stringOptions(vo?.degree_levels)} value={f.degree} onChange={set("degree")} allowCustom placeholder="Search degrees..." />
         <SearchSelect label="English test" options={stringOptions(tests)} value={eng.test} onChange={(v) => setEng({ ...eng, test: v })} placeholder="Search tests..." />
         <Field id="pf-eng-score" label="English test score" type="number" value={eng.score} onChange={(score) => setEng({ ...eng, score })} />

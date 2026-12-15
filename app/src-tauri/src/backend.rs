@@ -160,10 +160,11 @@ pub fn start(app: &AppHandle) {
 }
 
 /// Stored secrets forwarded to the backend child: (secret name, environment variable).
-const KEY_ENV: [(&str, &str); 3] = [
+const KEY_ENV: [(&str, &str); 4] = [
     ("openalex_api_key", "MRSCHOLAR_OPENALEX_API_KEY"),
     ("core_api_key", "MRSCHOLAR_CORE_API_KEY"),
     ("grants_api_key", "MRSCHOLAR_GRANTS_API_KEY"),
+    ("ai_api_key", "MRSCHOLAR_AI_API_KEY"),
 ];
 
 /// Environment for the backend child. Each API key is included only when one is stored and non-blank.
@@ -390,12 +391,14 @@ mod tests {
             "openalex_api_key" => Some(" k123 ".into()),
             "core_api_key" => Some("c1".into()),
             "grants_api_key" => Some("g1".into()),
+            "ai_api_key" => Some("a1".into()),
             _ => None,
         });
         assert!(env.contains(&("MRSCHOLAR_OPENALEX_API_KEY", "k123".to_string())));
         assert!(env.contains(&("MRSCHOLAR_CORE_API_KEY", "c1".to_string())));
         assert!(env.contains(&("MRSCHOLAR_GRANTS_API_KEY", "g1".to_string())));
-        assert_eq!(env.len(), 4);
+        assert!(env.contains(&("MRSCHOLAR_AI_API_KEY", "a1".to_string())));
+        assert_eq!(env.len(), 5);
     }
 
     #[test]

@@ -409,6 +409,7 @@ class Profile(SQLModel, table=True):
     cgpa_scale: float | None = Field(default=None, sa_column=Column(Float))
     tests: dict[str, Any] = jdict()
     nationality: str | None = txt()
+    nationalities: list[str] = jlist()
     experience_years: float | None = Field(default=None, sa_column=Column(Float))
     experience_notes: str | None = txt()
     start_year: int | None = Field(default=None, sa_column=Column(Integer))

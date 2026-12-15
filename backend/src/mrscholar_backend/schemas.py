@@ -553,15 +553,38 @@ class OutreachRead(OutreachIn, ReadSchema):
 # ---------------------------------------------------------------- user data
 
 
+_NationalityStr = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=100, strict=True),
+    AfterValidator(_no_nul),
+]
+
+
+def _dedupe(v: list[Any]) -> list[Any]:
+    return list(dict.fromkeys(v))
+
+
 class ProfileIn(Schema):
     degree: Short | None = None
     cgpa: Annotated[float, Field(ge=0, le=1000)] | None = None
     cgpa_scale: Annotated[float, Field(gt=0, le=1000)] | None = None
     tests: JsonObj = {}
     nationality: Short | None = None
+    # Source of truth; ``nationality`` mirrors the first entry for old clients.
+    nationalities: Annotated[
+        list[_NationalityStr], Field(max_length=10), AfterValidator(_dedupe)
+    ] = []
     experience_years: Annotated[float, Field(ge=0, le=80)] | None = None
     experience_notes: OptText | None = None
     start_year: Annotated[int, Field(ge=1900, le=2200)] | None = None
+
+    @model_validator(mode="after")
+    def _sync_nationality(self) -> "ProfileIn":
+        if "nationalities" in self.model_fields_set:
+            self.nationality = self.nationalities[0] if self.nationalities else None
+        elif self.nationality:
+            self.nationalities = [self.nationality]
+        return self
 
 
 class ProfileRead(ProfileIn, ReadSchema):
@@ -583,10 +606,6 @@ def funding_need_for(types: list[str]) -> str:
     if set(types) <= {"full"}:
         return "full_only"
     return "partial_ok"
-
-
-def _dedupe(v: list[Any]) -> list[Any]:
-    return list(dict.fromkeys(v))
 
 
 class InterestProfileIn(Schema):

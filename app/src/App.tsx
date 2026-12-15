@@ -8,7 +8,7 @@ import { notify } from "./lib/notify";
 import { resultNumber } from "./lib/tasks";
 import { TasksProvider, useTasks } from "./lib/TasksProvider";
 import { TasksIndicator } from "./components/TasksIndicator";
-import { startDeadlineAlerts } from "./lib/deadlineAlerts";
+import { useNotifications } from "./lib/notifications";
 import { inTauri } from "./lib/tauri";
 import { loadActiveInterest, needsOnboarding } from "./lib/onboarding";
 import { applyTheme, storedTheme, THEME_EVENT, watchSystemTheme, type ThemeChoice } from "./lib/theme";
@@ -21,7 +21,7 @@ import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import type { InterestProfile } from "./lib/types";
 import { ErrorBox, Loading } from "./components/ui";
-import { ComingSoon } from "./screens/ComingSoon";
+import { Advisor } from "./screens/Advisor";
 import { Home } from "./screens/Home";
 import { Onboarding } from "./screens/Onboarding";
 import { Professors } from "./screens/Professors";
@@ -227,8 +227,8 @@ function ShellBody({ interest: initialInterest }: { interest: InterestProfile | 
     };
   }, [onJobDone, refresh]);
 
-  // Desktop deadline alerts: on start and every 6 hours (no-op while notifications are off).
-  useEffect(() => (inTauri() ? startDeadlineAlerts() : undefined), []);
+  // Desktop deadline and strong-match notifications: on start and every 6 hours (no-op while off).
+  useNotifications();
 
   const go = (t: Tab) => {
     setOppId(null);
@@ -290,7 +290,7 @@ function ShellBody({ interest: initialInterest }: { interest: InterestProfile | 
         {oppId !== null && (tab === "home" || tab === "opportunities" || tab === "tracker") ? (
           <OpportunityDetail key={oppId} id={oppId} onBack={() => setOppId(null)} onTracker={() => go("tracker")} onOpenOpportunity={setOppId} />
         ) : tab === "home" ? (
-          <Home filters={filters} onOpen={open} onBrowse={() => go("opportunities")} />
+          <Home filters={filters} onOpen={open} onBrowse={() => go("opportunities")} onOpenSources={() => go("sources")} />
         ) : tab === "opportunities" ? (
           <Opportunities filters={filters} setFilters={setFilters} defaults={defaults} onOpen={open} />
         ) : tab === "tracker" ? (
@@ -300,7 +300,7 @@ function ShellBody({ interest: initialInterest }: { interest: InterestProfile | 
             <GuideScreen />
           </Suspense>
         ) : tab === "advisor" ? (
-          <ComingSoon title="AI Advisor">Optional help from a local or cloud AI model: trends, personal strategy and questions about your data. Everything else in MrScholar works without it.</ComingSoon>
+          <Advisor onOpenSettings={() => go("settings")} />
         ) : tab === "professors" ? (
           <Professors />
         ) : tab === "research" ? (
@@ -310,7 +310,7 @@ function ShellBody({ interest: initialInterest }: { interest: InterestProfile | 
         ) : tab === "profile" ? (
           <ProfileScreen onInterestChanged={() => void interestChanged()} />
         ) : (
-          <SettingsScreen />
+          <SettingsScreen onOpenSources={() => go("sources")} />
         )}
       </main>
     </div>

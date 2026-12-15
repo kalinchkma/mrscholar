@@ -33,6 +33,7 @@ class DiscoveryRunOut(BaseModel):
 
 class DiscoveryStarted(BaseModel):
     university_ids: list[int]
+    job_id: str | None = None
 
 
 def _out(r: DiscoveryRun) -> dict:
@@ -80,7 +81,12 @@ async def _background(request_app, ids: list[int], handle: jobs.JobHandle) -> No
         _RUN_LOCK.release()
 
 
-@router.post("/universities/run", response_model=DiscoveryStarted, status_code=202)
+@router.post(
+    "/universities/run",
+    response_model=DiscoveryStarted,
+    response_model_exclude_none=True,
+    status_code=202,
+)
 def start_university_discovery(
     request: Request,
     background: BackgroundTasks,
@@ -104,7 +110,7 @@ def start_university_discovery(
         _RUN_LOCK.release()
         raise HTTPException(status_code=503, detail="too many background jobs") from None
     background.add_task(_background, request.app, ids, handle)
-    return {"university_ids": ids}
+    return {"university_ids": ids, "job_id": handle.id}
 
 
 @router.get("/runs")

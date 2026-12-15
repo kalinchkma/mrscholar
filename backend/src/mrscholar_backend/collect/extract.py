@@ -439,6 +439,16 @@ def enrich_candidate(cand: Candidate, text: str) -> None:
             if sent:
                 ev["amount"] = sent
 
+    if cand.app_fee_amount is None:
+        fee = nz.fee_info(" ".join(sents))
+        if fee.amount is not None:
+            cand.app_fee_amount, cand.app_fee_currency = fee.amount, fee.currency
+            sent = _first(sents, lambda s: "fee" in s.lower() or "free to apply" in s.lower())
+            if sent:
+                ev["app_fee"] = sent
+        if fee.waiver and not cand.fee_waiver:
+            cand.fee_waiver, cand.fee_waiver_text = True, fee.waiver_text
+
     if not cand.fields:
         fields, sent = find_fields(cand.title, sents)
         if fields:

@@ -144,14 +144,15 @@ def _bootstrap_job(kinds: list[str]) -> jobs.JobHandle | None:
     return handle
 
 
-def start_bootstrap(engine: Engine, data_dir: Path) -> tuple[list[str], list[str]]:
-    """Start the jobs in a background thread. Returns (started, skipped) kinds.
+def start_bootstrap(engine: Engine, data_dir: Path) -> tuple[list[str], list[str], str | None]:
+    """Start the jobs in a background thread. Returns (started, skipped, job_id) where job_id is
+    the registry job (None when nothing started or the registry was full).
 
     Kinds already running (scheduler or an earlier bootstrap) are skipped. While a bootstrap is
     in progress a second call starts nothing and skips every kind.
     """
     if not _bootstrap_lock.acquire(blocking=False):
-        return [], list(KINDS)
+        return [], list(KINDS), None
     started: list[str] = []
     skipped: list[str] = []
     handle: jobs.JobHandle | None = None
@@ -160,7 +161,7 @@ def start_bootstrap(engine: Engine, data_dir: Path) -> tuple[list[str], list[str
             (started if try_mark_running(kind) else skipped).append(kind)
         if not started:
             _bootstrap_lock.release()
-            return [], skipped
+            return [], skipped, None
         handle = _bootstrap_job(started)
         threading.Thread(
             target=_thread_main,
@@ -175,7 +176,7 @@ def start_bootstrap(engine: Engine, data_dir: Path) -> tuple[list[str], list[str
             mark_done(kind)
         _bootstrap_lock.release()
         raise
-    return started, skipped
+    return started, skipped, handle.id if handle is not None else None
 
 
 def auto_bootstrap_enabled() -> bool:
