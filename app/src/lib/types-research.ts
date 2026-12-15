@@ -69,3 +69,31 @@ export interface PdfInfo {
   path: string;
   source: string;
 }
+
+export interface TrendStatus {
+  last_run_at: string | null;
+  last_status: string | null;
+  next_run_at: string | null;
+  running: boolean;
+}
+
+/** One paper from GET /library/local-papers. */
+export interface LocalPaper {
+  id: number;
+  title: string;
+  year: number | null;
+  venue: string | null;
+  doi: string | null;
+  citations: number | null;
+  url: string | null;
+  authors: string[];
+  professors: { id: number; name: string }[];
+}
+
+/** A saved search row (/saved-searches). Paper searches carry `query.kind === "papers"`. */
+export interface SavedSearchRow {
+  id: number;
+  name: string;
+  query: Record<string, unknown>;
+  notify: boolean;
+}

@@ -300,7 +300,12 @@ function ShellBody({ interest: initialInterest }: { interest: InterestProfile | 
             <GuideScreen />
           </Suspense>
         ) : tab === "advisor" ? (
-          <Advisor onOpenSettings={() => go("settings")} />
+          <Advisor
+            onOpenSettings={() => go("settings")}
+            onOpenSource={(s) =>
+              s.kind === "opportunity" ? open(s.id) : go(s.kind === "professor" ? "professors" : "research")
+            }
+          />
         ) : tab === "professors" ? (
           <Professors />
         ) : tab === "research" ? (

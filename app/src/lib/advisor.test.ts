@@ -1,12 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const apiFetch = vi.fn();
+const downloadFromApi = vi.fn();
+vi.mock("./download", () => ({ downloadFromApi: (...a: unknown[]) => downloadFromApi(...a) }));
 vi.mock("./api", () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }));
 
-import { AdvisorError, ask, MAX_HISTORY, MAX_QUESTION, NotConfiguredError, saveSettings, sopReview, trimHistory } from "./advisor";
+import { AdvisorError, ask, deleteDocument, exportDocument, listDocuments, sopDraft, strategy, updateDocument, MAX_HISTORY, MAX_QUESTION, NotConfiguredError, saveSettings, sopReview, trimHistory } from "./advisor";
 
 const res = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
-beforeEach(() => apiFetch.mockReset());
+beforeEach(() => {
+  apiFetch.mockReset();
+  downloadFromApi.mockReset();
+});
 
 describe("advisor client", () => {
   it("sends only the last 20 turns, trimmed", () => {
@@ -18,7 +23,7 @@ describe("advisor client", () => {
   });
   it("posts the question cut to the limit", async () => {
     apiFetch.mockResolvedValue(res(200, { answer: "hi" }));
-    expect(await ask("q".repeat(MAX_QUESTION + 10), [])).toBe("hi");
+    expect(await ask("q".repeat(MAX_QUESTION + 10), [])).toEqual({ answer: "hi", sources: [] });
     const body = JSON.parse(apiFetch.mock.calls[0][1].body);
     expect(body.question).toHaveLength(MAX_QUESTION);
   });
@@ -38,5 +43,50 @@ describe("advisor client", () => {
     apiFetch.mockResolvedValue(res(200, { provider: "ollama", model: "m", base_url: "", has_key: false }));
     await saveSettings({ provider: "ollama", model: " ", base_url: "" });
     expect(JSON.parse(apiFetch.mock.calls[0][1].body)).toEqual({ provider: "ollama" });
+  });
+  it("returns the sources of an answer, defaulting to none", async () => {
+    apiFetch.mockResolvedValueOnce(res(200, { answer: "a", sources: [{ kind: "paper", id: 1, title: "T", subtitle: null, url: null }] }));
+    expect((await ask("q", [])).sources).toHaveLength(1);
+    apiFetch.mockResolvedValueOnce(res(200, { answer: "a" }));
+    expect((await ask("q", [])).sources).toEqual([]);
+  });
+  it("posts strategy notes only when given", async () => {
+    apiFetch.mockImplementation(() => Promise.resolve(res(200, { id: 1 })));
+    await strategy("  ");
+    expect(JSON.parse(apiFetch.mock.calls[0][1].body)).toEqual({});
+    await strategy(" focus ");
+    expect(JSON.parse(apiFetch.mock.calls[1][1].body)).toEqual({ notes: "focus" });
+    expect(apiFetch.mock.calls[0][0]).toBe("/advisor/strategy");
+  });
+  it("posts an SOP draft with clamped words and only the given target", async () => {
+    apiFetch.mockImplementation(() => Promise.resolve(res(200, { id: 1 })));
+    await sopDraft({ professor_id: 4, words: 99999, tone: "warm" });
+    expect(apiFetch.mock.calls[0][0]).toBe("/advisor/sop-draft");
+    expect(JSON.parse(apiFetch.mock.calls[0][1].body)).toEqual({ professor_id: 4, words: 1500, tone: "warm" });
+    await sopDraft({});
+    expect(JSON.parse(apiFetch.mock.calls[1][1].body)).toEqual({ words: 800, tone: "formal" });
+  });
+  it("lists, updates and deletes documents", async () => {
+    apiFetch.mockResolvedValueOnce(res(200, []));
+    await listDocuments("sop");
+    expect(apiFetch.mock.calls[0][0]).toBe("/advisor/documents?kind=sop");
+    apiFetch.mockResolvedValueOnce(res(200, { id: 2 }));
+    await updateDocument(2, { body_md: "x" });
+    expect(apiFetch.mock.calls[1][0]).toBe("/advisor/documents/2");
+    expect(apiFetch.mock.calls[1][1].method).toBe("PATCH");
+    apiFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await deleteDocument(2);
+    expect(apiFetch.mock.calls[2][1].method).toBe("DELETE");
+    apiFetch.mockResolvedValueOnce(res(500, { detail: "boom" }));
+    await expect(deleteDocument(2)).rejects.toMatchObject({ message: "boom" });
+  });
+  it("does not treat a 400 on documents as not configured", async () => {
+    apiFetch.mockResolvedValueOnce(res(400, { detail: "bad" }));
+    await expect(listDocuments("sop")).rejects.toMatchObject({ name: "AdvisorError", message: "bad" });
+  });
+  it("exports through downloadFromApi", async () => {
+    downloadFromApi.mockResolvedValue({ name: "a.pdf", path: "/d/a.pdf" });
+    expect(await exportDocument(5, "pdf")).toEqual({ name: "a.pdf", path: "/d/a.pdf" });
+    expect(downloadFromApi).toHaveBeenCalledWith("/advisor/documents/5/export?format=pdf", "document-5.pdf");
   });
 });

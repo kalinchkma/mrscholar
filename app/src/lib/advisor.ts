@@ -1,4 +1,5 @@
 import { apiFetch } from "./api";
+import { downloadFromApi, type SavedDownload } from "./download";
 import { jsonInit } from "./hooks";
 
 export const MAX_QUESTION = 4000;
@@ -68,15 +69,75 @@ export function trimHistory(turns: AdvisorTurn[]): AdvisorTurn[] {
   return turns.slice(-MAX_HISTORY).map((t) => ({ role: t.role, content: t.content.slice(0, MAX_TURN) }));
 }
 
-export async function ask(question: string, history: AdvisorTurn[]): Promise<string> {
+export type SourceKind = "opportunity" | "professor" | "paper";
+export interface Source { kind: SourceKind; id: number; title: string; subtitle: string | null; url: string | null }
+export type DocumentKind = "strategy" | "sop";
+export interface AdvisorDocument {
+  id: number;
+  kind: DocumentKind;
+  title: string;
+  body_md: string;
+  sources: Source[];
+  opportunity_id: number | null;
+  created_at: string;
+  updated_at: string;
+}
+export type ExportFormat = "pdf" | "md" | "html";
+export type SopTone = "formal" | "warm" | "concise";
+export const MAX_NOTES = 2000;
+export const MAX_DOC_BODY = 60000;
+export const SOP_WORDS_MIN = 250;
+export const SOP_WORDS_MAX = 1500;
+export const SOP_WORDS_DEFAULT = 800;
+
+export interface AskResult { answer: string; sources: Source[] }
+
+export async function ask(question: string, history: AdvisorTurn[]): Promise<AskResult> {
   const body = { question: question.slice(0, MAX_QUESTION), history: trimHistory(history) };
-  return (await call<{ answer: string }>("/advisor/ask", jsonInit("POST", body))).answer;
+  const out = await call<Partial<AskResult>>("/advisor/ask", jsonInit("POST", body));
+  return { answer: out.answer ?? "", sources: Array.isArray(out.sources) ? out.sources : [] };
 }
 
-export async function strategy(): Promise<string> {
-  return (await call<{ answer: string }>("/advisor/strategy", { method: "POST" })).answer;
+export function strategy(notes = ""): Promise<AdvisorDocument> {
+  const n = notes.trim().slice(0, MAX_NOTES);
+  return call<AdvisorDocument>("/advisor/strategy", jsonInit("POST", n ? { notes: n } : {}));
+}
+
+export interface SopDraftInput {
+  opportunity_id?: number;
+  professor_id?: number;
+  university_id?: number;
+  words?: number;
+  tone?: SopTone;
+  notes?: string;
+}
+
+export function sopDraft(input: SopDraftInput): Promise<AdvisorDocument> {
+  const body: Record<string, unknown> = {
+    words: Math.min(SOP_WORDS_MAX, Math.max(SOP_WORDS_MIN, Math.round(input.words ?? SOP_WORDS_DEFAULT))),
+    tone: input.tone ?? "formal",
+  };
+  for (const k of ["opportunity_id", "professor_id", "university_id"] as const) if (input[k] !== undefined) body[k] = input[k];
+  const notes = input.notes?.trim().slice(0, MAX_NOTES);
+  if (notes) body.notes = notes;
+  return call<AdvisorDocument>("/advisor/sop-draft", jsonInit("POST", body));
 }
 
 export async function sopReview(text: string): Promise<string> {
   return (await call<{ feedback: string }>("/advisor/sop-review", jsonInit("POST", { text: text.slice(0, MAX_SOP) }))).feedback;
+}
+
+export const listDocuments = (kind: DocumentKind) => call<AdvisorDocument[]>(`/advisor/documents?kind=${kind}`, {}, false);
+export const getDocument = (id: number) => call<AdvisorDocument>(`/advisor/documents/${id}`, {}, false);
+export const updateDocument = (id: number, patch: { title?: string; body_md?: string }) =>
+  call<AdvisorDocument>(`/advisor/documents/${id}`, jsonInit("PATCH", { ...patch, ...(patch.body_md !== undefined ? { body_md: patch.body_md.slice(0, MAX_DOC_BODY) } : {}) }), false);
+
+export async function deleteDocument(id: number): Promise<void> {
+  const res = await apiFetch(`/advisor/documents/${id}`, { method: "DELETE" });
+  if (!res.ok && res.status !== 404) throw new AdvisorError(res.status, (await detailOf(res)) ?? `Request failed (HTTP ${res.status}).`);
+}
+
+/** Download a saved document as pdf, md or html. Returns the saved file name. */
+export function exportDocument(id: number, format: ExportFormat): Promise<SavedDownload> {
+  return downloadFromApi(`/advisor/documents/${id}/export?format=${format}`, `document-${id}.${format}`);
 }

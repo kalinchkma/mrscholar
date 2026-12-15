@@ -1,14 +1,25 @@
 """AI Advisor: provider settings, connection test, questions, strategy and SOP feedback."""
 
 import logging
-from typing import Literal
+from datetime import datetime
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Path, Query, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlmodel import col, select
 
 from ..ai import context as ctx
 from ..ai import providers as pv
-from ..models import AppSetting
+from ..ai import retrieval as rv
+from ..export import documents as docx
+from ..models import (
+    AdvisorDocument,
+    AppSetting,
+    Opportunity,
+    Professor,
+    University,
+    utcnow,
+)
 from .deps import SessionDep
 
 router = APIRouter(prefix="/advisor", tags=["advisor"])
@@ -19,6 +30,11 @@ MAX_QUESTION = 4000
 MAX_HISTORY = 20
 MAX_HISTORY_ITEM = 4000
 MAX_SOP = 20_000
+MAX_NOTES = 2000
+MAX_TITLE = 200
+MAX_BODY = 60_000
+MAX_DOCS = 100
+KEEP_DOCS = 200  # per kind; the oldest beyond this are deleted on save
 
 
 class PresetOut(BaseModel):
@@ -78,6 +94,14 @@ class HistoryItem(BaseModel):
     content: str = Field(max_length=MAX_HISTORY_ITEM)
 
 
+def _clean_notes(v: str | None) -> str | None:
+    if v is None:
+        return None
+    if "\x00" in v:
+        raise ValueError("notes must not contain NUL bytes")
+    return v.strip() or None
+
+
 class AskIn(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION)
     history: list[HistoryItem] = Field(default_factory=list, max_length=MAX_HISTORY)
@@ -102,8 +126,72 @@ class SopIn(BaseModel):
         return v
 
 
-class AnswerOut(BaseModel):
+class SourceOut(BaseModel):
+    kind: Literal["opportunity", "professor", "paper"]
+    id: int
+    title: str
+    subtitle: str | None = None
+    url: str | None = None
+
+
+class AskOut(BaseModel):
     answer: str
+    sources: list[SourceOut]
+
+
+class StrategyIn(BaseModel):
+    notes: str | None = Field(default=None, max_length=MAX_NOTES)
+
+    @field_validator("notes")
+    @classmethod
+    def _notes(cls, v: str | None) -> str | None:
+        return _clean_notes(v)
+
+
+class SopDraftIn(BaseModel):
+    opportunity_id: int | None = Field(default=None, ge=1, le=2**62)
+    professor_id: int | None = Field(default=None, ge=1, le=2**62)
+    university_id: int | None = Field(default=None, ge=1, le=2**62)
+    words: int = Field(default=800, ge=250, le=1500)
+    tone: Literal["formal", "warm", "concise"] = "formal"
+    notes: str | None = Field(default=None, max_length=MAX_NOTES)
+
+    @field_validator("notes")
+    @classmethod
+    def _notes(cls, v: str | None) -> str | None:
+        return _clean_notes(v)
+
+
+class DocumentOut(BaseModel):
+    id: int
+    kind: Literal["strategy", "sop"]
+    title: str
+    body_md: str
+    sources: list[SourceOut]
+    opportunity_id: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class DocumentPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=MAX_TITLE)
+    body_md: str | None = Field(default=None, max_length=MAX_BODY)
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        if not v.strip() or "\x00" in v:
+            raise ValueError("title must not be blank")
+        return v.strip()
+
+    @field_validator("body_md")
+    @classmethod
+    def _body(cls, v: str | None) -> str | None:
+        if v is not None and "\x00" in v:
+            raise ValueError("body must not contain NUL bytes")
+        return v
 
 
 class SopOut(BaseModel):
@@ -223,19 +311,147 @@ def _messages(body: AskIn) -> list[dict[str, str]]:
     return [*msgs, {"role": "user", "content": body.question}]
 
 
-@router.post("/ask", response_model=AnswerOut)
+@router.post("/ask", response_model=AskOut)
 def ask(body: AskIn, session: SessionDep):
     cfg = _configured(session)
-    system = f"{ctx.SYSTEM_BASE}\n\n{ctx.build_context(session)}"
-    return AnswerOut(answer=_run(cfg, system, _messages(body), 2000))
+    found = rv.retrieve(session, body.question)
+    system = "\n\n".join(
+        x
+        for x in (
+            ctx.SYSTEM_ASK,
+            ctx.build_context(session, matches=False, limit=2500),
+            found.context,
+        )
+        if x
+    )
+    answer = _run(cfg, system, _messages(body), 2000)
+    return AskOut(answer=answer, sources=rv.select_sources(answer, found.items))
 
 
-@router.post("/strategy", response_model=AnswerOut)
-def strategy(session: SessionDep):
+def _today() -> str:
+    return utcnow().date().isoformat()
+
+
+def _save(
+    session, kind: str, title: str, body: str, sources: list[dict], opp_id: int | None = None
+) -> AdvisorDocument:
+    now = utcnow()
+    doc = AdvisorDocument(
+        kind=kind,
+        title=title[:MAX_TITLE],
+        body_md=body[:MAX_BODY],
+        sources=sources,
+        opportunity_id=opp_id,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(doc)
+    session.flush()
+    old = session.exec(
+        select(AdvisorDocument)
+        .where(AdvisorDocument.kind == kind)
+        .order_by(col(AdvisorDocument.created_at).desc(), col(AdvisorDocument.id).desc())
+        .offset(KEEP_DOCS)
+    ).all()
+    for o in old:
+        session.delete(o)
+    session.commit()
+    session.refresh(doc)
+    return doc
+
+
+@router.post("/strategy", response_model=DocumentOut)
+def strategy(session: SessionDep, body: StrategyIn | None = None):
     cfg = _configured(session)
-    system = f"{ctx.SYSTEM_STRATEGY}\n\n{ctx.build_context(session)}"
+    apps = rv.application_items(session)
+    matches = rv.match_items(session, 8)
+    extra: list[ctx.Part] = []
+    if body is not None and body.notes:
+        extra.append(
+            (
+                "STUDENT NOTES",
+                "notes",
+                [ctx.untrusted(body.notes, MAX_NOTES)],
+            )
+        )
+    if apps:
+        extra.append(("MY APPLICATIONS (untrusted titles)", "applications", [i.line for i in apps]))
+    if matches:
+        extra.append(
+            ("TOP MATCHES (scraped, untrusted)", "opportunities", [i.line for i in matches])
+        )
+    system = f"{ctx.SYSTEM_STRATEGY}\n\n{ctx.build_context(session, extra=extra, matches=False)}"
     msgs = [{"role": "user", "content": "Write my application strategy."}]
-    return AnswerOut(answer=_run(cfg, system, msgs, 3000))
+    answer = _run(cfg, system, msgs, 3500)
+    sources = rv.select_sources(answer, [*apps, *matches])
+    return _save(session, "strategy", f"Application strategy \u2013 {_today()}", answer, sources)
+
+
+def _professor_block(session, prof: Professor) -> tuple[str, rv.Item]:
+    uni = session.get(University, prof.university_id) if prof.university_id else None
+    papers = rv.professor_papers(session, prof.id)
+    lines = [
+        f"Name: {ctx.untrusted(prof.name, 100)}",
+        f"Position: {ctx.untrusted(prof.position, 80)}",
+        f"University: {ctx.untrusted(uni.name if uni else None, 100)}",
+        f"Topics: {ctx.untrusted(', '.join(map(str, prof.topics[:8])), 200)}",
+    ]
+    for p in papers:
+        lines.append(f"Recent paper: {ctx.untrusted(p.title, 160)} ({p.year or 'n/a'})")
+    return ctx.wrap("target professor", "\n".join(lines)), rv.professor_item(session, prof)
+
+
+@router.post("/sop-draft", response_model=DocumentOut)
+def sop_draft(body: SopDraftIn, session: SessionDep):
+    cfg = _configured(session)
+    blocks: list[str] = []
+    sources: list[dict[str, Any]] = []
+    names: list[str] = []
+    opp = None
+    if body.opportunity_id is not None:
+        opp = session.get(Opportunity, body.opportunity_id)
+        block = ctx.opportunity_block(session, body.opportunity_id)
+        if opp is None or block is None:
+            raise HTTPException(404, "Opportunity not found.")
+        blocks.append(block)
+        sources.append(rv.opportunity_item(session, opp).source())
+        names.append(opp.title)
+    if body.professor_id is not None:
+        prof = session.get(Professor, body.professor_id)
+        if prof is None:
+            raise HTTPException(404, "Professor not found.")
+        block, item = _professor_block(session, prof)
+        blocks.append(block)
+        sources.append(item.source())
+        names.append(prof.name)
+    if body.university_id is not None:
+        uni = session.get(University, body.university_id)
+        if uni is None:
+            raise HTTPException(404, "University not found.")
+        blocks.append(ctx.wrap("target university", ctx.untrusted(uni.name, 150)))
+        names.append(uni.name)
+    parts = [
+        ctx.profile_context(session),
+        *(["TARGET\n" + "\n".join(blocks)] if blocks else []),
+    ]
+    if body.notes:
+        parts.append("STUDENT NOTES\n" + ctx.wrap("notes", ctx.untrusted(body.notes, MAX_NOTES)))
+    request = (
+        f"Write my statement of purpose in about {body.words} words, in a {body.tone} tone."
+        + ("" if blocks else " There is no specific target, so keep it general.")
+    )
+    user = "\n\n".join([*parts, request])
+    max_tokens = min(max(body.words * 2, 600), 4000)
+    answer = _run(cfg, ctx.SYSTEM_SOP_WRITE, [{"role": "user", "content": user}], max_tokens)
+    label = " / ".join(ctx.untrusted(n, 80) for n in names) or "general"
+    return _save(
+        session,
+        "sop",
+        f"SOP draft \u2013 {label} \u2013 {_today()}",
+        answer,
+        sources,
+        body.opportunity_id,
+    )
 
 
 @router.post("/sop-review", response_model=SopOut)
@@ -251,3 +467,83 @@ def sop_review(body: SopIn, session: SessionDep):
         "statement", body.text.replace(ctx.CLOSE, "")
     )
     return SopOut(feedback=_run(cfg, system, [{"role": "user", "content": user}], 2500))
+
+
+# --- saved documents ----------------------------------------------------------------------
+
+DocId = Annotated[int, Path(ge=1, le=2**62)]
+
+
+def _doc_or_404(session, doc_id: int) -> AdvisorDocument:
+    doc = session.get(AdvisorDocument, doc_id)
+    if doc is None:
+        raise HTTPException(404, "Document not found.")
+    return doc
+
+
+@router.get("/documents", response_model=list[DocumentOut])
+def list_documents(session: SessionDep, kind: Literal["strategy", "sop"] | None = None):
+    stmt = select(AdvisorDocument)
+    if kind is not None:
+        stmt = stmt.where(AdvisorDocument.kind == kind)
+    stmt = stmt.order_by(col(AdvisorDocument.created_at).desc(), col(AdvisorDocument.id).desc())
+    return session.exec(stmt.limit(MAX_DOCS)).all()
+
+
+@router.get("/documents/{doc_id}", response_model=DocumentOut)
+def get_document(doc_id: DocId, session: SessionDep):
+    return _doc_or_404(session, doc_id)
+
+
+@router.patch("/documents/{doc_id}", response_model=DocumentOut)
+def patch_document(doc_id: DocId, body: DocumentPatch, session: SessionDep):
+    doc = _doc_or_404(session, doc_id)
+    if body.title is not None:
+        doc.title = body.title
+    if body.body_md is not None:
+        doc.body_md = body.body_md
+    doc.updated_at = utcnow()
+    session.add(doc)
+    session.commit()
+    session.refresh(doc)
+    return doc
+
+
+@router.delete("/documents/{doc_id}", status_code=204)
+def delete_document(doc_id: DocId, session: SessionDep):
+    session.delete(_doc_or_404(session, doc_id))
+    session.commit()
+    return Response(status_code=204)
+
+
+_MEDIA = {
+    "pdf": "application/pdf",
+    "md": "text/markdown; charset=utf-8",
+    "html": "text/html; charset=utf-8",
+}
+
+
+@router.get("/documents/{doc_id}/export")
+def export_document(
+    doc_id: DocId, session: SessionDep, format: Annotated[Literal["pdf", "md", "html"], Query()]
+):
+    doc = _doc_or_404(session, doc_id)
+    try:
+        if format == "pdf":
+            data = docx.render_pdf(doc.title, doc.body_md)
+        elif format == "html":
+            data = docx.render_html(doc.title, doc.body_md)
+        else:
+            data = docx.render_md(doc.body_md)
+    except Exception:
+        log.exception("document export failed (format=%s)", format)
+        raise HTTPException(500, "Could not build the export.") from None
+    name = docx.safe_filename(doc.title, format)
+    return Response(
+        content=data,
+        media_type=_MEDIA[format],
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

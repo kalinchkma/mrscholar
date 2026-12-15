@@ -1,5 +1,7 @@
 import { ApiError } from "./api";
-import type { SourceChoice, SourceInfo, SourceStatusEntry, Trend } from "./types-research";
+import { formatDateTime } from "./format";
+import { buildSearchBody, EMPTY_SEARCH, type SearchForm } from "./research";
+import type { SavedSearchRow, SourceChoice, SourceInfo, SourceStatusEntry, Trend, TrendStatus } from "./types-research";
 
 export const SOURCE_LABELS: Record<string, string> = {
   openalex: "OpenAlex",
@@ -39,6 +41,7 @@ export function sourceNotes(status: Record<string, SourceStatusEntry> | undefine
 
 export interface TrendBar {
   key: string;
+  fieldId: string;
   name: string;
   year: number;
   works: number;
@@ -58,6 +61,7 @@ export function trendBars(trends: Trend[], limit = 10): TrendBar[] {
     const g = t.growth as number;
     return {
       key: `${t.field_id}-${t.topic_id}`,
+      fieldId: t.field_id,
       name: t.topic_name,
       year: t.year,
       works: t.works_count,
@@ -91,4 +95,104 @@ export function trendRefreshMessage(r: { status: string; found: number; added: n
   if (r.status === "error") return r.error ? `Refresh failed: ${r.error}` : "Refresh failed.";
   const base = `Found ${r.found} topic${r.found === 1 ? "" : "s"}, ${r.added} new.`;
   return r.status === "partial" ? `${base} Stopped early: ${r.error ?? "request budget used up"}.` : base;
+}
+
+/** Header line of the Trends tab: when the topics were last refreshed and when the job runs next. */
+export function trendStatusText(s: TrendStatus | undefined, now: Date = new Date()): string {
+  if (!s?.last_run_at) return "Never refreshed \u2014 first run is scheduled about 12 min after app start";
+  const last = `Last refreshed ${formatDateTime(s.last_run_at)}`;
+  if (!s.next_run_at) return last;
+  const due = new Date(s.next_run_at).getTime() <= now.getTime();
+  return `${last} \u00b7 ${due ? "next automatic run is due" : `next automatic run ${formatDateTime(s.next_run_at)}`}`;
+}
+
+/** What the Search tab is filled with when another tab sends the user there. */
+export interface SearchPreset {
+  q: string;
+  field_ids: string[];
+}
+export const topicSearchPreset = (topic: string, fieldId: string): SearchPreset => ({
+  q: topic.trim().slice(0, 300),
+  field_ids: /^[0-9]{1,5}$/.test(fieldId) ? [fieldId] : [],
+});
+
+export const LOCAL_PAGE = 25;
+export interface LocalPaperFilters {
+  q: string;
+  yearFrom: string;
+  yearTo: string;
+  professor: string;
+  offset: number;
+}
+export const EMPTY_LOCAL: LocalPaperFilters = { q: "", yearFrom: "", yearTo: "", professor: "", offset: 0 };
+
+/** Year as an integer in the range the backend accepts, or undefined. */
+const validYear = (v: string): number | undefined => {
+  const t = v.trim();
+  const n = /^\d{4}$/.test(t) ? Number(t) : NaN;
+  return n >= 1500 && n <= 2200 ? n : undefined;
+};
+/** Problem with the local-papers filters, or null. */
+export function localFilterError(f: LocalPaperFilters): string | null {
+  if (f.yearFrom.trim() && validYear(f.yearFrom) === undefined) return "Years must be four digits between 1500 and 2200.";
+  if (f.yearTo.trim() && validYear(f.yearTo) === undefined) return "Years must be four digits between 1500 and 2200.";
+  const a = validYear(f.yearFrom);
+  const b = validYear(f.yearTo);
+  if (a !== undefined && b !== undefined && a > b) return "The first year is after the last year.";
+  return null;
+}
+/** GET path for the local papers list. Empty or invalid filters are left out. */
+export function localPapersPath(f: LocalPaperFilters): string {
+  const p = new URLSearchParams({ limit: String(LOCAL_PAGE), offset: String(Math.max(0, f.offset)) });
+  if (f.q.trim()) p.set("q", f.q.trim().slice(0, 200));
+  if (f.professor.trim()) p.set("professor", f.professor.trim().slice(0, 100));
+  const a = validYear(f.yearFrom);
+  const b = validYear(f.yearTo);
+  if (a !== undefined) p.set("year_from", String(a));
+  if (b !== undefined) p.set("year_to", String(b));
+  return `/library/local-papers?${p.toString()}`;
+}
+
+/** Everything the Search tab needs to repeat a search. */
+export interface SearchState {
+  form: SearchForm;
+  author: string;
+  source: SourceChoice;
+}
+export const isPaperSearch = (s: SavedSearchRow): boolean => s.query?.kind === "papers";
+
+/** Default chip label for a search: the words, else the author. */
+export function savedSearchName(st: SearchState): string {
+  const base = st.form.q.trim() || (st.author.trim() ? `Author: ${st.author.trim()}` : "Search");
+  return base.length > 60 ? `${base.slice(0, 57)}...` : base;
+}
+/** Body for POST /saved-searches. The query holds the same filters as the search body, tagged as a paper search. */
+export function savedSearchBody(st: SearchState, name = savedSearchName(st)): { name: string; query: Record<string, unknown>; notify: false } {
+  const query: Record<string, unknown> = { ...buildSearchBody(st.form), kind: "papers", source: st.source };
+  delete query.page;
+  delete query.limit;
+  if (!String(query.q ?? "").trim()) delete query.q;
+  if (st.author.trim()) query.author = st.author.trim();
+  return { name, query, notify: false };
+}
+const str = (v: unknown): string => (typeof v === "number" || typeof v === "string" ? String(v) : "");
+/** Rebuild the search state from a saved query. Unknown or malformed values fall back to defaults. */
+export function restoreSearch(row: SavedSearchRow): SearchState {
+  const q = row.query ?? {};
+  const source = ["openalex", "semantic_scholar", "arxiv", "core", "all"].includes(q.source as string) ? (q.source as SourceChoice) : "all";
+  const ids = Array.isArray(q.field_ids) ? (q.field_ids as unknown[]).filter((x): x is string => typeof x === "string" && /^[0-9]{1,5}$/.test(x)) : [];
+  return {
+    form: {
+      ...EMPTY_SEARCH,
+      q: str(q.q),
+      year_from: str(q.year_from),
+      year_to: str(q.year_to),
+      min_citations: str(q.min_citations),
+      open_access: q.open_access === true,
+      sort: ["relevance", "citations", "newest"].includes(q.sort as string) ? (q.sort as string) : "relevance",
+      field_ids: ids,
+    },
+    author: str(q.author),
+    source,
+  };
 }

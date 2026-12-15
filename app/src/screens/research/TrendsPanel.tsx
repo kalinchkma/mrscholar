@@ -4,8 +4,8 @@ import { progressLine, type JobStarted } from "../../lib/tasks";
 import { apiJson } from "../../lib/api";
 import { jsonInit, useApiQuery } from "../../lib/hooks";
 import { researchErrorMessage } from "../../lib/research";
-import { trendBars, trendRefreshMessage } from "../../lib/researchExtras";
-import type { Trend, TrendRefreshOut } from "../../lib/types-research";
+import { trendBars, trendRefreshMessage, trendStatusText } from "../../lib/researchExtras";
+import type { Trend, TrendRefreshOut, TrendStatus } from "../../lib/types-research";
 import { TrendingUp } from "lucide-react";
 import { Button, Card, Empty, ErrorBox, Loading } from "../../components/ui";
 import { InlineError } from "../parts";
@@ -14,16 +14,20 @@ import { buildQuery } from "../../lib/choices";
 import { cleanFieldIds, fieldIdOptions } from "../../lib/peopleOptions";
 import { useVocabData } from "../professors/useChoices";
 
-export function TrendsPanel() {
+export function TrendsPanel({ onSearch }: { onSearch: (topic: string, fieldId: string) => void }) {
   const vocab = useVocabData();
   const [fieldIds, setFieldIds] = useState<string[]>([]);
   const trends = useApiQuery<Trend[]>(`/trends${buildQuery({ limit: 30, field_ids: cleanFieldIds(fieldIds) })}`);
+  const status = useApiQuery<TrendStatus>("/trends/status");
   const tasks = useTasks();
   const { active: job, last } = useJob("trends");
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState("");
   const running = starting || job !== undefined;
-  useJobDone("trends", () => trends.reload());
+  useJobDone("trends", () => {
+    trends.reload();
+    status.reload();
+  });
 
   async function refresh() {
     setStarting(true);
@@ -54,8 +58,11 @@ export function TrendsPanel() {
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold"><TrendingUp className="size-4 text-muted" aria-hidden="true" />Growing topics in your fields</h2>
             <p className="text-sm text-muted">Year-over-year growth in published works, from OpenAlex topic counts.</p>
+            <p className="mt-1 text-sm text-muted" data-testid="trend-status">
+              {status.error ? "The refresh status could not be loaded." : status.loading ? "Checking when the trends were last refreshed..." : status.data?.running && !running ? "A refresh is running now." : trendStatusText(status.data)}
+            </p>
           </div>
-          <Button variant="primary" disabled={running} aria-busy={running} onClick={() => void refresh()}>{running ? "Refreshing in the background..." : "Refresh trends"}</Button>
+          <Button variant="primary" disabled={running} aria-busy={running} onClick={() => void refresh()}>{running ? "Refreshing in the background..." : "Refresh now"}</Button>
         </div>
         <div className="mt-3 max-w-md">
           <MultiSelect label="Fields" options={fieldIdOptions(vocab)} value={fieldIds} onChange={setFieldIds} max={10} placeholder="Your interest fields" />
@@ -66,7 +73,7 @@ export function TrendsPanel() {
         </div>
       </Card>
       {trends.loading ? <Loading what="Loading trends" /> : trends.error ? <ErrorBox error={trends.error} onRetry={trends.reload} /> : bars.length === 0 ? (
-        <Empty>No trends yet. They fill in automatically from the fields in your interest profile, or press Refresh trends to fetch them now.</Empty>
+        <Empty>No trends yet. They fill in automatically from the fields in your interest profile, or press Refresh now to fetch them now.</Empty>
       ) : (
         <ol aria-label="Growing topics" className="grid gap-2">
           {bars.map((b) => (
@@ -79,7 +86,10 @@ export function TrendsPanel() {
                 <rect x="0" y="0" width="100" height="4" rx="2" className="fill-surface-2" />
                 {b.pct > 0 && <rect x="0" y="0" width={b.pct} height="4" rx="2" className="fill-gold-fill" />}
               </svg>
-              <p className="mt-1 text-xs text-muted">{b.works.toLocaleString()} works in {b.year}</p>
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-muted">{b.works.toLocaleString()} works in {b.year}</p>
+                <Button className="h-8 px-3 text-sm" aria-label={`Search papers about ${b.name}`} onClick={() => onSearch(b.name, b.fieldId)}>Search papers</Button>
+              </div>
             </li>
           ))}
         </ol>

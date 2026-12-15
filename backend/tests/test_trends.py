@@ -201,3 +201,123 @@ def test_refresh_validates_and_needs_fields(web):
     assert web.post("/trends/refresh", json={"years": 99}).status_code == 422
     assert web.post("/trends/refresh", json={"extra": 1}).status_code == 422
     assert web.post("/trends/refresh", json={}).status_code == 422  # no fields anywhere
+
+
+def test_vocab_field_ids_match_profile_names_without_network():
+    ids, rest = tr.vocab_field_ids(
+        ["Computer Science and Engineering", "computer science", "Cyber Security", " "]
+    )
+    assert ids == ["17"] and rest == ["Cyber Security", " "]
+
+
+def test_resolve_profile_fields_uses_vocab_before_the_network():
+    calls: list = []
+
+    def h(req: httpx.Request) -> httpx.Response:
+        calls.append(req.url.params["search"])
+        return httpx.Response(200, json={"results": [{"id": "https://openalex.org/fields/27"}]})
+
+    c = client(h)
+    try:
+        out = tr.resolve_profile_fields(
+            c, ["Computer Science and Engineering", "Quantum basket weaving"]
+        )
+    finally:
+        c.close()
+    assert out == ["17", "27"] and calls == ["Quantum basket weaving"]
+
+
+def test_last_full_year_is_the_previous_calendar_year():
+    from datetime import datetime
+
+    assert tr.last_full_year(datetime(2026, 12, 15)) == 2025
+
+
+def test_scheduled_trends_job_skips_the_incomplete_current_year(api, monkeypatch):
+    """The weekly job compared a full year with the part-filled current one (all growth < 0)."""
+    from mrscholar_backend.collect import scheduler
+    from mrscholar_backend.models import InterestProfile
+
+    with Session(api.app.state.engine) as s:
+        s.add(InterestProfile(name="p", fields=["Computer Science and Engineering"]))
+        s.commit()
+    years: list[int] = []
+
+    def h(req: httpx.Request) -> httpx.Response:
+        years.append(int(req.url.params["filter"].rsplit(":", 1)[1]))
+        return httpx.Response(200, json=BY_YEAR[2024])
+
+    monkeypatch.setattr(
+        scheduler,
+        "_openalex_client",
+        lambda _e, _d: tr.make_client(
+            max_requests=None,
+            transport=httpx.MockTransport(h),
+            min_interval=0,
+            sleep=lambda _s: None,
+        ),
+    )
+    asyncio.run(scheduler._job_trends(api.app.state.engine, Path(".")))
+    this_year = tr.last_full_year() + 1
+    assert years and this_year not in years
+    assert sorted(set(years)) == [this_year - 2, this_year - 1]
+
+
+def test_first_trends_run_is_scheduled_soon_until_one_exists(api):
+    from mrscholar_backend.collect import scheduler
+
+    class Rec:
+        def __init__(self):
+            self.starts = {}
+
+        def add_job(self, _f, _t, **kw):
+            self.starts[kw["id"]] = kw["start_date"]
+
+    def delay(rec):
+        import datetime as dt
+
+        return (rec.starts["trends-weekly"] - dt.datetime.now(dt.UTC)).total_seconds() / 60
+
+    rec = Rec()
+    scheduler._add_automation_jobs(rec, api.app.state.engine, Path("."))
+    assert delay(rec) < scheduler.FIRST_TRENDS_DELAY_MIN + 1
+    with Session(api.app.state.engine) as s:
+        s.add(DiscoveryRun(kind="trends", status="ok"))
+        s.commit()
+    rec = Rec()
+    scheduler._add_automation_jobs(rec, api.app.state.engine, Path("."))
+    assert delay(rec) > 50
+
+
+def test_status_never_ran(web):
+    r = web.get("/trends/status")
+    assert r.status_code == 200
+    assert r.json() == {
+        "last_run_at": None,
+        "last_status": None,
+        "next_run_at": None,
+        "running": False,
+    }
+
+
+def test_status_after_run_and_running(web):
+    from datetime import UTC, datetime, timedelta
+
+    t0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+    with Session(web.app.state.engine) as s:
+        s.add(DiscoveryRun(kind="trends", status="ok", started_at=t0 - timedelta(days=30)))
+        s.add(DiscoveryRun(kind="trends", status="partial", started_at=t0))
+        s.add(DiscoveryRun(kind="feeds", status="ok", started_at=t0 + timedelta(days=1)))
+        s.commit()
+    body = web.get("/trends/status").json()
+    assert body["last_status"] == "partial"
+    assert body["last_run_at"].startswith("2026-01-01T12:00")
+    assert body["next_run_at"].startswith("2026-01-08T12:00")
+    assert body["running"] is False
+    from mrscholar_backend.collect.automation import mark_done, try_mark_running
+
+    assert try_mark_running("trends")
+    try:
+        assert web.get("/trends/status").json()["running"] is True
+    finally:
+        mark_done("trends")

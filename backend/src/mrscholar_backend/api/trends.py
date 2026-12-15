@@ -1,17 +1,19 @@
 """Research trends: cached top-growing topics and a budgeted refresh from OpenAlex."""
 
 import asyncio
+from datetime import timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import jobs
-from ..collect.automation import mark_done, try_mark_running
-from ..models import AppSetting, InterestProfile, utcnow
+from ..collect.automation import mark_done, running_kinds, try_mark_running
+from ..models import AppSetting, DiscoveryRun, InterestProfile
 from ..professors.openalex import OpenAlexError
 from ..research import trends as tr
+from ..schemas import UtcDt
 from .deps import SessionDep
 from .jobs import JobStarted
 
@@ -50,6 +52,33 @@ def list_trends(
     return tr.top_growing(session, wanted or None, limit)
 
 
+class TrendStatus(BaseModel):
+    last_run_at: UtcDt | None
+    last_status: str | None
+    next_run_at: UtcDt | None
+    running: bool
+
+
+@router.get("/status", response_model=TrendStatus)
+def trends_status(session: SessionDep):
+    """When the trends were last refreshed and when the weekly job is due next. ``next_run_at``
+    is the last run plus the weekly period, or null while it has never run (the first run is
+    scheduled about 12 minutes after the app starts). ``running`` is true during a refresh."""
+    last = session.exec(
+        select(DiscoveryRun)
+        .where(col(DiscoveryRun.kind) == "trends")
+        .order_by(col(DiscoveryRun.started_at).desc())
+        .limit(1)
+    ).first()
+    running = jobs.find_active(KIND) is not None or KIND in running_kinds()
+    return {
+        "last_run_at": last.started_at if last else None,
+        "last_status": last.status if last else None,
+        "next_run_at": last.started_at + timedelta(days=7) if last else None,
+        "running": running,
+    }
+
+
 def _client(app, max_requests: int | None) -> tr.BudgetedClient:
     with Session(app.state.engine) as session:
         row = session.get(AppSetting, "openalex_mailto")
@@ -84,13 +113,13 @@ def _refresh_work(app, body: RefreshIn):
                 names = await asyncio.to_thread(_profile_field_names, app)
                 if names:
                     try:
-                        ids = await asyncio.to_thread(tr.resolve_field_ids, client, names)
+                        ids = await asyncio.to_thread(tr.resolve_profile_fields, client, names)
                     except (OpenAlexError, tr.BudgetExceeded):
                         raise jobs.JobError("the research service could not be reached") from None
             if not ids:
                 raise jobs.JobError("no fields: give field_ids or set a field in a profile")
             handle.progress(0, len(ids), "Fetching topic counts")
-            year = utcnow().year - 1  # the current year is incomplete
+            year = tr.last_full_year()  # the current year is incomplete
             years = list(range(year - body.years + 1, year + 1))
             run = await tr.compute_trends(app.state.engine, ids, years, client=client)
         finally:

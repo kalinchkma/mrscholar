@@ -12,6 +12,8 @@
     "core:window:allow-is-maximized",
     "core:window:allow-internal-toggle-maximize",
     "allow-backend-info",
+    "allow-save-download",
+    "opener:allow-reveal-item-in-dir",
     "allow-secret-set",
     "allow-secret-is-set",
     "allow-secret-delete",

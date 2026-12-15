@@ -4,7 +4,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
 import { resetConnection } from "./api";
-import { downloadFromApi, filenameFromDisposition } from "./download";
+import { baseName, downloadFromApi, filenameFromDisposition } from "./download";
 
 describe("filenameFromDisposition", () => {
   it("reads quoted and plain names", () => {
@@ -34,10 +34,32 @@ describe("downloadFromApi", () => {
       clicked.push({ download: this.download, href: this.href });
     });
     const name = await downloadFromApi("/export/applications.csv", "fallback.csv");
-    expect(name).toBe("apps.csv");
+    expect(name).toEqual({ name: "apps.csv" });
     expect(new Headers((fetchMock.mock.calls[0][1] as RequestInit).headers).get("Authorization")).toBe("Bearer tok");
     expect(clicked).toEqual([{ download: "apps.csv", href: "blob:fake" }]);
     click.mockRestore();
+  });
+
+  it("saves through save_download in the desktop app and returns the path", async () => {
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "save_download" ? "/Users/me/Downloads/apps (1).csv" : { state: "ready", port: 1234, token: "tok" });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("a,b", { headers: { "Content-Disposition": 'attachment; filename="apps.csv"' } })));
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click");
+    try {
+      const saved = await downloadFromApi("/export/applications.csv", "fallback.csv");
+      expect(saved).toEqual({ name: "apps (1).csv", path: "/Users/me/Downloads/apps (1).csv" });
+      expect(invoke).toHaveBeenCalledWith("save_download", { filename: "apps.csv", bytes: [97, 44, 98] });
+      expect(click).not.toHaveBeenCalled();
+    } finally {
+      delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+      click.mockRestore();
+    }
+  });
+
+  it("baseName handles both separators", () => {
+    expect(baseName("C:\\Users\\me\\a.csv")).toBe("a.csv");
+    expect(baseName("/x/y/b.csv")).toBe("b.csv");
   });
 
   it("throws on an error status", async () => {

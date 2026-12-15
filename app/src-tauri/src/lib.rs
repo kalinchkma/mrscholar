@@ -1,4 +1,5 @@
 mod backend;
+mod download;
 mod ready;
 mod secrets;
 mod token;
@@ -73,6 +74,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             backend_info,
+            download::save_download,
             secrets::secret_set,
             secrets::secret_is_set,
             secrets::secret_delete

@@ -121,7 +121,8 @@ def test_ask_openai_compatible(api, monkeypatch):
             ],
         },
     )
-    assert r.status_code == 200 and r.json() == {"answer": "use the fast route"}
+    assert r.status_code == 200
+    assert r.json() == {"answer": "use the fast route", "sources": []}
     msgs = rec.requests[0]["messages"]
     assert [m["role"] for m in msgs] == ["system", "user", "assistant", "user"]
     assert msgs[-1]["content"] == "What next?"
@@ -150,7 +151,10 @@ def test_ask_anthropic(api, monkeypatch):
     monkeypatch.setattr(pv, "_anthropic_client", lambda key: fake)
     out = _setup(api, "anthropic", base_url="")
     assert out["model"] == "claude-opus-5-5" and out["base_url"] == ""
-    assert api.post("/advisor/ask", json={"question": "hi"}).json() == {"answer": "claude says hi"}
+    assert api.post("/advisor/ask", json={"question": "hi"}).json() == {
+        "answer": "claude says hi",
+        "sources": [],
+    }
     assert calls[0]["thinking"] == {"type": "adaptive"}
     assert api.post("/advisor/test").json() == {"ok": True, "message": "Connected."}
 
@@ -225,7 +229,7 @@ def test_strategy_context_and_untrusted_blocks(api, monkeypatch):
     _setup(api, "openai")
     _seed(api)
     r = api.post("/advisor/strategy")
-    assert r.json() == {"answer": "plan"}
+    assert r.status_code == 200 and r.json()["body_md"] == "plan" and r.json()["kind"] == "strategy"
     system = rec.requests[0]["messages"][0]["content"]
     assert "BSc" in system and "Great Scholarship" in system
     assert "<<<DATA opportunities" in system and len(system) < 6000 + 1500

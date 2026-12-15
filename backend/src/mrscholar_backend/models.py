@@ -494,3 +494,17 @@ class AppSetting(SQLModel, table=True):
 
     key: str = Field(sa_column=Column(Text, primary_key=True))
     value: str = Field(sa_column=Column(Text, nullable=False))
+
+
+class AdvisorDocument(SQLModel, table=True):
+    __tablename__ = "advisor_documents"
+    __table_args__ = (Index("ix_advisor_documents_kind_created", "kind", "created_at"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    kind: str = Field(sa_column=Column(Text, nullable=False))
+    title: str = Field(sa_column=Column(Text, nullable=False))
+    body_md: str = Field(sa_column=Column(Text, nullable=False))
+    sources: list[Any] = jlist()
+    opportunity_id: int | None = fk("opportunities")
+    created_at: datetime = created()
+    updated_at: datetime = created()

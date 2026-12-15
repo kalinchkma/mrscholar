@@ -118,6 +118,42 @@ def resolve_field_ids(client: OpenAlexClient, names: Sequence[str]) -> list[str]
     return ids
 
 
+def vocab_field_ids(names: Sequence[str]) -> tuple[list[str], list[str]]:
+    """Match free-text field names against the bundled OpenAlex field list without a request.
+
+    A name matches when it equals a field name or contains one ("Computer Science and
+    Engineering" -> Computer Science), ignoring case. Returns (ids, names left unmatched).
+    """
+    from ..vocab_data import FIELDS
+
+    known = [(str(f["name"]).lower(), str(f["id"])) for f in FIELDS]
+    ids: list[str] = []
+    rest: list[str] = []
+    for name in names:
+        low = name.strip().lower()
+        hit = next((i for n, i in known if n == low), None) or next(
+            (i for n, i in known if n in low), None
+        )
+        if hit is None:
+            rest.append(name)
+        elif hit not in ids:
+            ids.append(hit)
+    return ids, rest
+
+
+def resolve_profile_fields(client: OpenAlexClient, names: Sequence[str]) -> list[str]:
+    """Field ids for profile field names: the bundled list first, OpenAlex /fields for the rest."""
+    ids, rest = vocab_field_ids(names)
+    if rest:
+        ids += [i for i in resolve_field_ids(client, rest) if i not in ids]
+    return ids[:MAX_FIELDS]
+
+
+def last_full_year(now: datetime | None = None) -> int:
+    """The newest calendar year with complete counts (the current year is still filling up)."""
+    return (now or datetime.now(UTC)).year - 1
+
+
 def short_id_numeric(value: Any) -> str | None:
     if not isinstance(value, str):
         return None

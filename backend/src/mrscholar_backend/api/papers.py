@@ -17,7 +17,7 @@ from sqlalchemy import func, text
 from sqlmodel import Session, col, select
 
 from .. import schemas as s
-from ..models import AppSetting, CollectionPaper, Paper, PaperCollection
+from ..models import AppSetting, CollectionPaper, Paper, PaperCollection, Professor, ProfessorPaper
 from ..professors.openalex import CROSSREF_URL, OpenAlexClient, OpenAlexError
 from ..research import (
     analysis,
@@ -39,7 +39,16 @@ from ..research.ids import (
     normalize_s2_id,
     normalize_work_id,
 )
-from .deps import Crud, PageDep, SessionDep, get_or_404, make_page, not_found, paginate
+from .deps import (
+    Crud,
+    PageDep,
+    SessionDep,
+    fts_clause,
+    get_or_404,
+    make_page,
+    not_found,
+    paginate,
+)
 
 papers_router = APIRouter(prefix="/papers", tags=["research"])
 library_router = APIRouter(prefix="/library", tags=["research"])
@@ -331,6 +340,76 @@ def search_papers(body: SearchIn, request: Request, session: SessionDep):
         "offset": (body.page - 1) * body.limit,
         "source_status": status,
     }
+
+
+# ---------------------------------------------------------------- local papers (no network)
+
+
+def _open_url(paper: Paper) -> str | None:
+    if paper.oa_url and paper.oa_url.lower().startswith("https://"):
+        return paper.oa_url
+    return f"https://doi.org/{paper.doi}" if paper.doi else None
+
+
+@library_router.get("/local-papers")
+def list_local_papers(
+    session: SessionDep,
+    page: PageDep,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    year_from: Annotated[int | None, Query(ge=1500, le=2200)] = None,
+    year_to: Annotated[int | None, Query(ge=1500, le=2200)] = None,
+    professor: Annotated[str | None, Query(max_length=100, description="Professor name")] = None,
+    professor_id: Annotated[int | None, Query(ge=1, le=2_000_000_000)] = None,
+):
+    """Browse the papers collected locally (no network). ``q`` searches title, abstract and
+    authors through the FTS index. Newest first. Each row lists the linked professors."""
+    if (q and "\x00" in q) or (professor and "\x00" in professor):
+        raise HTTPException(status_code=422, detail="not a valid text")
+    stmt = select(Paper)
+    if q and q.strip():
+        stmt = stmt.where(fts_clause("papers", q.strip()))
+    if year_from is not None:
+        stmt = stmt.where(col(Paper.year) >= year_from)
+    if year_to is not None:
+        stmt = stmt.where(col(Paper.year) <= year_to)
+    link = select(ProfessorPaper.paper_id).where(col(ProfessorPaper.paper_id) == Paper.id)
+    if professor_id is not None:
+        link = link.where(col(ProfessorPaper.professor_id) == professor_id)
+    if professor and professor.strip():
+        link = link.join(Professor, col(Professor.id) == col(ProfessorPaper.professor_id)).where(
+            col(Professor.name).contains(professor.strip(), autoescape=True)
+        )
+    if professor_id is not None or (professor and professor.strip()):
+        stmt = stmt.where(link.exists())
+    stmt = stmt.order_by(col(Paper.year).desc().nulls_last(), col(Paper.id).desc())
+    rows, total = paginate(session, stmt, page)
+    ids = [r.id for r in rows if r.id is not None]
+    by_paper: dict[int, list[dict[str, Any]]] = {}
+    if ids:
+        for pid, prof_id, name in session.exec(
+            select(ProfessorPaper.paper_id, Professor.id, Professor.name)
+            .join(Professor, col(Professor.id) == col(ProfessorPaper.professor_id))
+            .where(col(ProfessorPaper.paper_id).in_(ids))
+            .order_by(col(Professor.name))
+        ).all():
+            by_paper.setdefault(pid, []).append({"id": prof_id, "name": name})
+    items = [
+        {
+            "id": r.id,
+            "title": r.title,
+            "year": r.year,
+            "venue": r.venue,
+            "doi": r.doi,
+            "citations": r.citations,
+            "url": _open_url(r),
+            "authors": [a.get("name") for a in r.authors if isinstance(a, dict) and a.get("name")][
+                :12
+            ],
+            "professors": by_paper.get(r.id or 0, []),
+        }
+        for r in rows
+    ]
+    return {"items": items, "total": total, "limit": page.limit, "offset": page.offset}
 
 
 @papers_router.get("/search/sources")

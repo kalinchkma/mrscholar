@@ -4,45 +4,47 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* Design tokens. Components use only these names (bg-bg, text-fg, border-line, ...). */
+/* Light: soft cool-grey canvas (not pure white), slate text (not black). */
 :root {
-  --c-bg: #fafafa;
+  --c-bg: #f3f4f7;
   --c-surface: #ffffff;
-  --c-surface-2: #f1f1f2;
-  --c-border: #898991;
-  --c-line: #dcdcdf;
-  --c-fg: #13131a;
-  --c-muted: #6b6b73;
-  --c-accent: #c82d41; /* ~ oklch(0.55 0.19 19.65), white text 5.4:1 */
+  --c-surface-2: #eceef2;
+  --c-border: #868e9c;
+  --c-line: #dfe2e8;
+  --c-fg: #1b2130;
+  --c-muted: #586172;
+  --c-accent: #c22f45; /* white text 5.5:1 */
   --c-accent-fg: #ffffff;
-  --c-accent-soft: #fde9ea;
+  --c-accent-soft: #fbe8eb;
   --c-danger: #b42318;
   --c-success: #157347;
   --c-warn: #8a5200;
-  --c-gold: #855400;
+  --c-gold: #845300;
   --c-gold-fill: #f2b33d;
-  --c-gold-soft: #fbefd0;
-  --c-on-gold: #13131a;
+  --c-gold-soft: #faefd3;
+  --c-on-gold: #1b2130;
   color-scheme: light;
   --radius: 0.75rem;
 }
+/* Dark: slate canvas (not near-black), off-white text (not pure white). */
 .dark {
-  --c-bg: #0e0e13;
-  --c-surface: #13131a;
-  --c-surface-2: #1c1c24;
-  --c-border: #6b6b76;
-  --c-line: #2a2a33;
-  --c-fg: #f1f1f2;
-  --c-muted: #a1a1aa;
-  --c-accent: #f65b66;
-  --c-accent-fg: #13131a;
-  --c-accent-soft: #3a1b20;
-  --c-danger: #ff7a80;
-  --c-success: #4ade80;
-  --c-warn: #f5a524;
-  --c-gold: #f0b84a;
-  --c-gold-fill: #f0b84a;
-  --c-gold-soft: #33270e;
-  --c-on-gold: #13131a;
+  --c-bg: #161a21;
+  --c-surface: #1d222b;
+  --c-surface-2: #262c37;
+  --c-border: #727b8b;
+  --c-line: #313846;
+  --c-fg: #e5e8ee;
+  --c-muted: #a4abb8;
+  --c-accent: #f2606b;
+  --c-accent-fg: #161a21;
+  --c-accent-soft: #3a2229;
+  --c-danger: #ff8086;
+  --c-success: #5ad38c;
+  --c-warn: #f2a93b;
+  --c-gold: #efb94e;
+  --c-gold-fill: #efb94e;
+  --c-gold-soft: #352b17;
+  --c-on-gold: #161a21;
   color-scheme: dark;
 }
 

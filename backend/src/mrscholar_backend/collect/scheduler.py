@@ -106,6 +106,19 @@ def _recently_ran(engine: Engine, kind: str, period: timedelta) -> bool:
     return last is not None and last >= cutoff
 
 
+FIRST_TRENDS_DELAY_MIN = 12  # until the first trends run exists (distinct from the other delays)
+
+
+def _ever_ran(engine: Engine, kind: str) -> bool:
+    with Session(engine) as session:
+        return (
+            session.exec(
+                select(DiscoveryRun.id).where(col(DiscoveryRun.kind) == kind).limit(1)
+            ).first()
+            is not None
+        )
+
+
 def _guarded(job_id: str, engine: Engine, work: Callable[[], Awaitable[object]]) -> None:
     """Run one automation job. Skips when it ran recently; never raises; logs no secrets."""
     from .automation import JOB_KINDS, mark_done, try_mark_running
@@ -194,10 +207,10 @@ async def _job_trends(engine: Engine, data_dir: Path) -> None:
         return
     client = await asyncio.to_thread(_openalex_client, engine, data_dir)
     try:
-        ids = await asyncio.to_thread(tr.resolve_field_ids, client, names)
+        ids = await asyncio.to_thread(tr.resolve_profile_fields, client, names)
         if not ids:
             return
-        year = utcnow().year
+        year = tr.last_full_year()  # the current year is incomplete: growth would be negative
         await tr.compute_trends(engine, ids, [year - 1, year], client=client)
     finally:
         await asyncio.to_thread(client.close)
@@ -211,7 +224,10 @@ def _add_automation_jobs(scheduler: BackgroundScheduler, engine: Engine, data_di
         "trends-weekly": lambda: _job_trends(engine, data_dir),
     }
     now = datetime.now(UTC)
-    for job_id, (_kind, period, delay_min) in AUTOMATION_JOBS.items():
+    for job_id, (kind, period, delay_min) in AUTOMATION_JOBS.items():
+        if kind == "trends" and not _ever_ran(engine, kind):
+            # Weekly with a long delay never fires in an app that is restarted often.
+            delay_min = FIRST_TRENDS_DELAY_MIN
         scheduler.add_job(
             _guarded,
             "interval",

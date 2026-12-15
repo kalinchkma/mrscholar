@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiJson } from "../lib/api";
 import { jsonInit, useApiQuery } from "../lib/hooks";
-import { sourceNotes, sourceOptions, unavailableSources, withSource } from "../lib/researchExtras";
+import { sourceNotes, sourceOptions, unavailableSources, withSource, type SearchPreset, type SearchState } from "../lib/researchExtras";
 import type { SourceChoice, SourceList, WorkPageExt } from "../lib/types-research";
 import {
   buildSearchBody, buildSimilarBody, EMPTY_SEARCH, researchErrorMessage, searchFormError, similarFormError,
@@ -12,6 +12,7 @@ import { MultiSelect } from "@/components/MultiSelect";
 import { fieldIdOptions } from "../lib/peopleOptions";
 import { useVocabData } from "./professors/useChoices";
 import { WorkCard } from "./ResearchWork";
+import { SavedSearches } from "./research/SavedSearches";
 import { InlineError, TextAreaField } from "./parts";
 
 interface Shared {
@@ -21,38 +22,66 @@ interface Shared {
 }
 const LIMIT = 25;
 
-export function SearchTab({ collections, onProfessor, onSaved, initialAuthor = "" }: Shared & { initialAuthor?: string }) {
+interface SearchRequest {
+  st: SearchState;
+  page: number;
+}
+interface SearchOutcome {
+  req: SearchRequest;
+  result?: WorkPageExt;
+  error?: string;
+}
+
+export function SearchTab({ collections, onProfessor, onSaved, initialAuthor = "", preset }: Shared & { initialAuthor?: string; preset?: SearchPreset }) {
   const sources = useApiQuery<SourceList>("/papers/search/sources");
+  const vocab = useVocabData();
   const [source, setSource] = useState<SourceChoice>("all");
   const [author, setAuthor] = useState(initialAuthor);
-  const vocab = useVocabData();
-  const [form, setForm] = useState<SearchForm>(EMPTY_SEARCH);
-  const [page, setPage] = useState(1);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [result, setResult] = useState<WorkPageExt>();
+  const [form, setForm] = useState<SearchForm>(preset ? { ...EMPTY_SEARCH, q: preset.q, field_ids: preset.field_ids } : EMPTY_SEARCH);
+  // The search that is wanted (set by Search, the pager, a chip or a preset) and what came back for it.
+  const [req, setReq] = useState<SearchRequest | null>(preset ? { st: { form: { ...EMPTY_SEARCH, q: preset.q, field_ids: preset.field_ids }, author: "", source: "all" }, page: 1 } : null);
+  const [out, setOut] = useState<SearchOutcome | null>(null);
+  const [formError, setFormError] = useState("");
   const set = <K extends keyof SearchForm>(k: K, v: SearchForm[K]) => setForm({ ...form, [k]: v });
+  const current: SearchState = { form, author, source };
 
-  async function run(p: number) {
-    const problem = form.q.trim() && author.trim() ? searchFormError(form) : author.trim() ? searchFormError({ ...form, q: "x" }) : searchFormError(form);
-    if (problem) return setError(problem);
-    if (author.trim() && author.trim().length < 2) return setError("The author name needs at least two letters.");
-    setBusy(true);
-    setError("");
-    try {
-      setResult(await apiJson<WorkPageExt>("/papers/search", jsonInit("POST", withSource(buildSearchBody(form, p, LIMIT), source, author))));
-      setPage(p);
-    } catch (e) {
-      setError(researchErrorMessage(e));
-    } finally {
-      setBusy(false);
-    }
+  useEffect(() => {
+    if (!req) return;
+    let cancelled = false;
+    apiJson<WorkPageExt>("/papers/search", jsonInit("POST", withSource(buildSearchBody(req.st.form, req.page, LIMIT), req.st.source, req.st.author)))
+      .then((result) => !cancelled && setOut({ req, result }))
+      .catch((e: unknown) => !cancelled && setOut({ req, error: researchErrorMessage(e) }));
+    return () => {
+      cancelled = true;
+    };
+  }, [req]);
+
+  const busy = req !== null && out?.req !== req;
+  const error = formError || (out?.req === req ? (out?.error ?? "") : "");
+  const result = out?.result;
+  const lastPage = out?.req.page ?? 1;
+
+  function problemWith(st: SearchState): string {
+    const a = st.author.trim();
+    const problem = st.form.q.trim() && a ? searchFormError(st.form) : a ? searchFormError({ ...st.form, q: "x" }) : searchFormError(st.form);
+    return problem ?? (a && a.length < 2 ? "The author name needs at least two letters." : "");
+  }
+  function start(st: SearchState, page: number) {
+    const problem = problemWith(st);
+    setFormError(problem);
+    if (!problem) setReq({ st, page });
+  }
+  function runSaved(st: SearchState) {
+    setForm(st.form);
+    setAuthor(st.author);
+    setSource(st.source);
+    start(st, 1);
   }
 
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <form role="search" aria-label="Search papers" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(e) => { e.preventDefault(); if (!busy) void run(1); }}>
+        <form role="search" aria-label="Search papers" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(e) => { e.preventDefault(); if (!busy) start(current, 1); }}>
           <div className="sm:col-span-2">
             <TextField label="Topic, title or DOI" value={form.q} onChange={(v) => set("q", v)} />
           </div>
@@ -69,10 +98,13 @@ export function SearchTab({ collections, onProfessor, onSaved, initialAuthor = "
           <TextField label="Minimum citations" type="number" value={form.min_citations} onChange={(v) => set("min_citations", v)} />
           <SelectField label="Sort by" value={form.sort} onChange={(v) => set("sort", v)} any={null} options={[{ value: "relevance", label: "Relevance" }, { value: "citations", label: "Most cited" }, { value: "newest", label: "Newest" }]} />
           <CheckField label="Open access only" checked={form.open_access} onChange={(v) => set("open_access", v)} />
-          <div className="sm:col-span-2 lg:col-span-4">
+          <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-4">
             <Button type="submit" variant="primary" disabled={busy}>{busy ? "Searching..." : "Search"}</Button>
           </div>
         </form>
+        <div className="mt-3 border-t border-line pt-3">
+          <SavedSearches current={current} canSave={!problemWith(current)} onRun={runSaved} />
+        </div>
       </Card>
       <div aria-live="polite">
         {busy && <Loading what="Searching papers" />}
@@ -89,7 +121,7 @@ export function SearchTab({ collections, onProfessor, onSaved, initialAuthor = "
             <ul aria-label="Search results" className="grid gap-3">
               {result.items.map((w, i) => <WorkCard key={w.openalex_id ?? w.doi ?? i} work={w} collections={collections} onProfessor={onProfessor} onSaved={onSaved} />)}
             </ul>
-            <Pager total={result.total} limit={LIMIT} offset={(page - 1) * LIMIT} onChange={(o) => void run(o / LIMIT + 1)} />
+            <Pager total={result.total} limit={LIMIT} offset={(lastPage - 1) * LIMIT} onChange={(o) => out && start(out.req.st, o / LIMIT + 1)} />
           </>
         ))}
         {!busy && !result && !error && <Empty>Search for a topic, a title or paste a DOI.</Empty>}
