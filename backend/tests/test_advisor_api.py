@@ -23,6 +23,8 @@ class Recorder:
         monkeypatch.setattr(pv, "_transport", httpx.MockTransport(self.handle))
 
     def handle(self, request):
+        if request.url.path == "/api/tags":  # Ollama model listing, not a chat call
+            return httpx.Response(200, json={"models": []})
         self.requests.append(json.loads(request.content))
         if self.status != 200:
             return httpx.Response(self.status, json={"error": {"message": f"nope {KEY}"}})
@@ -246,4 +248,86 @@ def test_sop_review_feedback_only(api, monkeypatch):
     assert (
         api.post("/advisor/sop-review", json={"text": "t", "opportunity_id": 99999}).status_code
         == 404
+    )
+
+
+# --- local model listing -----------------------------------------------------------------------
+
+
+def _tags(monkeypatch, handler):
+    monkeypatch.setattr(pv, "_transport", httpx.MockTransport(handler))
+
+
+def test_local_models_default_preset(api, monkeypatch):
+    urls = []
+
+    def handler(request):
+        urls.append(str(request.url))
+        return httpx.Response(200, json={"models": [{"name": "qwen3.5:4b"}, {"name": "bad name"}]})
+
+    _tags(monkeypatch, handler)
+    r = api.get("/advisor/local-models?provider=ollama")
+    assert r.status_code == 200
+    assert r.json() == {"models": ["qwen3.5:4b"], "reachable": True}
+    assert urls == ["http://127.0.0.1:11434/api/tags"]
+
+
+def test_local_models_uses_saved_base_url(api, monkeypatch):
+    _setup(api, "ollama", "llama3.2", "http://localhost:9999/v1")
+    urls = []
+
+    def handler(request):
+        urls.append(str(request.url))
+        return httpx.Response(200, json={"models": []})
+
+    _tags(monkeypatch, handler)
+    r = api.get("/advisor/local-models?provider=ollama")
+    assert r.json() == {"models": [], "reachable": True}
+    assert urls == ["http://localhost:9999/api/tags"]
+
+
+def test_local_models_unreachable_is_200(api, monkeypatch):
+    def boom(request):
+        raise httpx.ConnectError("refused")
+
+    _tags(monkeypatch, boom)
+    r = api.get("/advisor/local-models?provider=ollama")
+    assert r.status_code == 200
+    assert r.json() == {"models": [], "reachable": False}
+
+
+def test_local_models_malformed_and_oversized(api, monkeypatch):
+    _tags(monkeypatch, lambda r: httpx.Response(200, text="<html>"))
+    assert api.get("/advisor/local-models").json() == {"models": [], "reachable": False}
+    _tags(monkeypatch, lambda r: httpx.Response(200, content=b"x" * (pv.MAX_RESPONSE_BYTES + 5)))
+    assert api.get("/advisor/local-models").json() == {"models": [], "reachable": False}
+
+
+def test_local_models_refuses_remote_and_other_providers(api, monkeypatch):
+    called = []
+    _tags(monkeypatch, lambda r: called.append(r) or httpx.Response(200, json={"models": []}))
+    assert api.get("/advisor/local-models?provider=openai").status_code == 400
+    assert api.get("/advisor/local-models?provider=nope").status_code == 400
+    assert api.get("/advisor/local-models?provider=custom").status_code == 400  # no base URL
+    _setup(api, "custom", "m", "https://example.com/v1")
+    assert api.get("/advisor/local-models?provider=custom").status_code == 400
+    _setup(api, "ollama", "m", "https://example.com/v1")
+    assert api.get("/advisor/local-models?provider=ollama").status_code == 400
+    assert called == []
+
+
+def test_local_models_custom_loopback(api, monkeypatch):
+    _setup(api, "custom", "m", "http://127.0.0.1:8080/v1")
+    _tags(monkeypatch, lambda r: httpx.Response(200, json={"models": [{"name": "a:1"}]}))
+    r = api.get("/advisor/local-models?provider=custom")
+    assert r.json() == {"models": ["a:1"], "reachable": True}
+
+
+def test_ollama_model_with_two_tags_rejected(api):
+    r = api.put("/advisor/settings", json={"provider": "ollama", "model": "qwen3.5:4b:latest"})
+    assert r.status_code == 422
+    assert "one tag" in r.text
+    assert (
+        api.put("/advisor/settings", json={"provider": "ollama", "model": "qwen3.5:4b"}).status_code
+        == 200
     )

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getProviders, getSettings, saveSettings, SECRET_NAME, testConnection, type AdvisorProvider, type AdvisorSettings } from "../../lib/advisor";
+import { getLocalModels, getProviders, getSettings, saveSettings, SECRET_NAME, testConnection, type AdvisorProvider, type AdvisorSettings, type LocalModels } from "../../lib/advisor";
 import { setSecret } from "../../lib/secrets";
 import { inTauri } from "../../lib/tauri";
 
@@ -55,7 +55,27 @@ export function AdvisorCard() {
 
   const endpointHost = provider === "custom" ? hostOf(baseUrl) : null;
   const remoteHost = endpointHost && !LOCAL_HOSTS.has(endpointHost) ? endpointHost : null;
+  const localKind: "ollama" | "custom" | null =
+    provider === "ollama" ? "ollama" : provider === "custom" && endpointHost && LOCAL_HOSTS.has(endpointHost) ? "custom" : null;
   const trusted = remoteHost !== null && trustedHost === remoteHost;
+
+  const [fetched, setLocal] = useState<LocalModels | null>(null);
+  const local = localKind ? fetched : null;
+  const [localTick, setLocalTick] = useState(0);
+  useEffect(() => {
+    if (!localKind) return;
+    let gone = false;
+    getLocalModels(localKind)
+      .then((r) => !gone && setLocal(r))
+      .catch(() => !gone && setLocal({ models: [], reachable: false }));
+    return () => {
+      gone = true;
+    };
+  }, [localKind, localTick]);
+
+  const shownBase = baseUrl.trim() || current?.base_url || "http://localhost:11434";
+  const modelName = model.trim();
+  const missing = local?.reachable && local.models.length > 0 && modelName !== "" && !local.models.includes(modelName);
 
   function pick(id: string) {
     setProvider(id);
@@ -125,7 +145,16 @@ export function AdvisorCard() {
             {current.id === "ollama" && <p className="text-sm text-muted">Runs locally; install Ollama and pull a model.</p>}
             <div className="space-y-1">
               <Label htmlFor="ai-model">Model</Label>
-              <Input id="ai-model" className="max-w-sm" maxLength={200} value={model} placeholder={current.default_model || "Model name"} onChange={(e) => setModel(e.target.value)} />
+              <Input id="ai-model" className="max-w-sm" maxLength={200} value={model} placeholder={current.default_model || "Model name"} list={local?.models.length ? "ai-local-models" : undefined} onChange={(e) => setModel(e.target.value)} />
+              {local?.models.length ? <datalist id="ai-local-models">{local.models.map((m) => <option key={m} value={m} />)}</datalist> : null}
+              {localKind && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setLocalTick((t) => t + 1)}>Refresh</Button>
+                  {local && !local.reachable && <p className="break-words text-sm text-muted">Ollama is not running at {shownBase}. Start it with `ollama serve`.</p>}
+                  {local?.reachable && local.models.length === 0 && <p className="break-words text-sm text-muted">No models installed. Run `ollama pull {current.default_model || "<name>"}`.</p>}
+                </div>
+              )}
+              {missing && <p className="break-words text-sm text-warn">'{modelName}' is not installed. Installed: {local.models.join(", ")}</p>}
             </div>
             <div className="space-y-1">
               <Label htmlFor="ai-base-url">Base URL{current.id === "custom" ? "" : " (optional)"}</Label>

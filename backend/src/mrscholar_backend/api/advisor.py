@@ -4,7 +4,7 @@ import logging
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ..ai import context as ctx
 from ..ai import providers as pv
@@ -55,6 +55,17 @@ class SettingsIn(BaseModel):
     @classmethod
     def _base_url(cls, v: str) -> str:
         return pv.validate_base_url(v)
+
+    @model_validator(mode="after")
+    def _ollama_tag(self):
+        if self.provider == "ollama" and self.model.count(":") > 1:
+            raise ValueError("A model name has one tag, like qwen3.5:4b")
+        return self
+
+
+class LocalModelsOut(BaseModel):
+    models: list[str]
+    reachable: bool
 
 
 class TestOut(BaseModel):
@@ -171,6 +182,26 @@ def put_settings(body: SettingsIn, session: SessionDep):
             session.add(row)
     session.commit()
     return get_settings(session)
+
+
+@router.get("/local-models", response_model=LocalModelsOut)
+def local_models(session: SessionDep, provider: str = "ollama"):
+    try:
+        provider = pv.validate_provider_id(provider)
+    except ValueError:
+        raise HTTPException(400, "Unknown AI provider.") from None
+    if provider not in ("ollama", "custom"):
+        raise HTTPException(400, "Local models can only be listed for Ollama or a local server.")
+    saved = _load(session)
+    base = saved.base_url if saved is not None and saved.provider == provider else ""
+    base = base or pv.PRESETS[provider].base_url
+    if not base:
+        raise HTTPException(400, "No base URL is set for this provider.")
+    try:
+        names = pv.list_local_models(base)
+    except pv.AIError as e:
+        raise HTTPException(400, str(e)) from None
+    return LocalModelsOut(models=names or [], reachable=names is not None)
 
 
 @router.post("/test", response_model=TestOut)

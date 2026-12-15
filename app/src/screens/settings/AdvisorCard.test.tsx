@@ -19,6 +19,7 @@ const providers = [
   { id: "custom", label: "Custom", default_model: "", base_url: "", needs_key: true },
 ];
 let hasKey = false;
+let localRes: { models: string[]; reachable: boolean } = { models: [], reachable: true };
 let root: Root;
 let host: HTMLElement;
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
@@ -31,6 +32,7 @@ function setVal(el: HTMLInputElement | HTMLSelectElement, v: string) {
 
 beforeEach(async () => {
   hasKey = false;
+  localRes = { models: [], reachable: true };
   setSecret.mockReset().mockResolvedValue(undefined);
   apiFetch.mockReset();
   apiFetch.mockImplementation((path: string, init?: RequestInit) => {
@@ -41,6 +43,7 @@ beforeEach(async () => {
       return Promise.resolve(res(200, { provider: b.provider, model: b.model ?? "gpt-x", base_url: b.base_url ?? "", has_key: hasKey }));
     }
     if (path === "/advisor/settings") return Promise.resolve(res(200, { provider: null, model: "", base_url: "", has_key: false }));
+    if (path.startsWith("/advisor/local-models")) return Promise.resolve(res(200, localRes));
     if (path === "/advisor/test") return Promise.resolve(res(200, { ok: true, message: "Connected." }));
     return Promise.resolve(res(404, {}));
   });
@@ -98,6 +101,60 @@ describe("AdvisorCard", () => {
     await act(async () => btn("Test connection").click());
     await flush();
     expect(host.textContent).toContain("Connected.");
+  });
+
+  describe("local models", () => {
+    const choose = async (id: string) => act(async () => { setVal(host.querySelector<HTMLSelectElement>("#ai-provider")!, id); await new Promise((r) => setTimeout(r, 0)); });
+    const calls = () => apiFetch.mock.calls.filter((c) => String(c[0]).startsWith("/advisor/local-models")).length;
+
+    it("lists installed models as suggestions", async () => {
+      localRes = { models: ["qwen3.5:4b", "llama3:8b"], reachable: true };
+      await choose("ollama");
+      const opts = [...host.querySelectorAll("#ai-local-models option")].map((o) => o.getAttribute("value"));
+      expect(opts).toEqual(["qwen3.5:4b", "llama3:8b"]);
+      expect(host.textContent).not.toContain("is not installed");
+    });
+
+    it("warns when the model is not installed", async () => {
+      localRes = { models: ["qwen3.5:4b", "llama3:8b"], reachable: true };
+      await choose("ollama");
+      await act(async () => setVal(host.querySelector<HTMLInputElement>("#ai-model")!, "qwen3.5"));
+      const warn = host.querySelector(".text-warn")!;
+      expect(warn.textContent).toBe("'qwen3.5' is not installed. Installed: qwen3.5:4b, llama3:8b");
+    });
+
+    it("hints when Ollama is unreachable", async () => {
+      localRes = { models: [], reachable: false };
+      await choose("ollama");
+      expect(host.textContent).toContain("Ollama is not running at http://localhost:11434. Start it with `ollama serve`.");
+    });
+
+    it("hints when no models are installed", async () => {
+      await choose("ollama");
+      expect(host.textContent).toContain("No models installed. Run `ollama pull llama3`.");
+    });
+
+    it("refetches on Refresh and skips remote providers", async () => {
+      await choose("openai");
+      expect(calls()).toBe(0);
+      await choose("ollama");
+      expect(calls()).toBe(1);
+      localRes = { models: ["a:1"], reachable: true };
+      await act(async () => { btn("Refresh").click(); await new Promise((r) => setTimeout(r, 0)); });
+      expect(calls()).toBe(2);
+      expect(host.querySelectorAll("#ai-local-models option").length).toBe(1);
+    });
+
+    it("shows the server error for a malformed model tag", async () => {
+      await choose("ollama");
+      const base = apiFetch.getMockImplementation()!;
+      apiFetch.mockImplementation((path: string, init?: RequestInit) =>
+        init?.method === "PUT" ? Promise.resolve(res(422, { detail: "A model name has one tag, like qwen3.5:4b" })) : base(path, init));
+      await act(async () => setVal(host.querySelector<HTMLInputElement>("#ai-model")!, "a:b:c"));
+      await act(async () => btn("Save").click());
+      await flush();
+      expect(host.querySelector('[role="alert"]')!.textContent).toBe("A model name has one tag, like qwen3.5:4b");
+    });
   });
 
   describe("custom endpoint trust", () => {

@@ -294,3 +294,164 @@ def test_anthropic_client_builds_pinned_and_ignores_env(monkeypatch):
     assert client._client.trust_env is False
     assert client.timeout.read == prov.READ_TIMEOUT
     assert client.timeout.connect == prov.CONNECT_TIMEOUT
+
+
+# --- ollama local model listing ----------------------------------------------------------------
+
+OLLAMA = "http://127.0.0.1:11434/v1"
+
+
+def _ollama(monkeypatch, installed, chat_status=200):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": n} for n in installed]})
+        body = json.loads(request.content)
+        if chat_status == 404 or (body["model"] not in installed and installed is not None):
+            return httpx.Response(404, json={"error": {"message": "model not found"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "hi"}}]})
+
+    _mock(monkeypatch, handler)
+    return seen
+
+
+def test_list_local_models_uses_tags_url_without_key(monkeypatch):
+    seen = _ollama(monkeypatch, ["qwen3.5:4b", "llama3.2:latest"])
+    assert pv.list_local_models(OLLAMA) == ["qwen3.5:4b", "llama3.2:latest"]
+    assert str(seen[0].url) == "http://127.0.0.1:11434/api/tags"
+    assert "authorization" not in seen[0].headers
+
+
+def test_list_local_models_filters_and_caps(monkeypatch):
+    names = ["ok:1", "bad name", "-x", "a" * 300, *[f"m{i}:1" for i in range(300)]]
+    _ollama(monkeypatch, names)
+    out = pv.list_local_models(OLLAMA)
+    assert len(out) == pv.MAX_LOCAL_MODELS
+    assert "bad name" not in out and "-x" not in out and out[0] == "ok:1"
+
+
+@pytest.mark.parametrize(
+    "url", ["https://api.openai.com/v1", "http://192.168.1.5:11434/v1", "https://example.com"]
+)
+def test_list_local_models_refuses_non_loopback(monkeypatch, url):
+    seen = _ollama(monkeypatch, ["a:1"])
+    with pytest.raises(pv.AIError):
+        pv.list_local_models(url)
+    assert seen == []
+
+
+def test_list_local_models_bad_responses_are_unreachable(monkeypatch):
+    _mock(monkeypatch, lambda r: httpx.Response(200, content=b"x" * (pv.MAX_RESPONSE_BYTES + 10)))
+    assert pv.list_local_models(OLLAMA) is None
+    _mock(monkeypatch, lambda r: httpx.Response(200, text="not json"))
+    assert pv.list_local_models(OLLAMA) is None
+    _mock(monkeypatch, lambda r: httpx.Response(200, json={"models": "x"}))
+    assert pv.list_local_models(OLLAMA) is None
+    _mock(monkeypatch, lambda r: httpx.Response(302, headers={"location": "http://evil/"}))
+    assert pv.list_local_models(OLLAMA) is None
+
+    def boom(request):
+        raise httpx.ConnectError("refused")
+
+    _mock(monkeypatch, boom)
+    assert pv.list_local_models(OLLAMA) is None
+
+
+def test_ollama_untagged_name_resolves_to_single_installed_tag(monkeypatch):
+    _ollama(monkeypatch, ["qwen3.5:4b", "llama3.2:latest"])
+    seen = []
+    orig = pv._transport
+
+    def spy(request):
+        seen.append(request)
+        return orig.handle_request(request)
+
+    monkeypatch.setattr(pv, "_transport", httpx.MockTransport(spy))
+    out = pv.complete(pv.ProviderConfig("ollama", "qwen3.5", OLLAMA), "s", MSGS, 10)
+    assert out == "hi"
+    chat = [r for r in seen if r.url.path.endswith("/chat/completions")][0]
+    assert json.loads(chat.content)["model"] == "qwen3.5:4b"
+
+
+def test_ollama_ambiguous_or_tagged_name_kept(monkeypatch):
+    _ollama(monkeypatch, ["qwen3.5:4b", "qwen3.5:9b"])
+    with pytest.raises(pv.AIError, match="'qwen3.5' is not installed"):
+        pv.complete(pv.ProviderConfig("ollama", "qwen3.5", OLLAMA), "s", MSGS, 10)
+    with pytest.raises(pv.AIError, match="'qwen3.5:7b' is not installed"):
+        pv.complete(pv.ProviderConfig("ollama", "qwen3.5:7b", OLLAMA), "s", MSGS, 10)
+
+
+def test_ollama_not_found_message_lists_installed(monkeypatch):
+    _ollama(monkeypatch, ["qwen3.5:4b"])
+    with pytest.raises(pv.AIError) as e:
+        pv.complete(pv.ProviderConfig("ollama", "mistral", OLLAMA), "s", MSGS, 10)
+    assert str(e.value) == (
+        "Model 'mistral' is not installed in Ollama. Installed: qwen3.5:4b. "
+        "Set one in Settings → AI Advisor, or run `ollama pull mistral`."
+    )
+
+
+def test_ollama_not_found_message_caps_and_empty(monkeypatch):
+    _ollama(monkeypatch, [f"m{i}:1" for i in range(25)])
+    with pytest.raises(pv.AIError) as e:
+        pv.complete(pv.ProviderConfig("ollama", "zzz", OLLAMA), "s", MSGS, 10)
+    assert "m9:1" in str(e.value) and "m10:1" not in str(e.value)
+    _ollama(monkeypatch, [])
+    with pytest.raises(pv.AIError, match="No models installed"):
+        pv.complete(pv.ProviderConfig("ollama", "zzz", OLLAMA), "s", MSGS, 10)
+
+
+def test_other_providers_404_unchanged(monkeypatch):
+    _mock(
+        monkeypatch, lambda r: httpx.Response(404, json={"error": {"message": "model not found"}})
+    )
+    with pytest.raises(pv.AIError, match=r"HTTP 404"):
+        pv.complete(pv.ProviderConfig("openai", "m", "https://api.openai.com/v1"), "s", MSGS, 10)
+
+
+def _chat_model(monkeypatch, installed, model):
+    seen = []
+    orig = httpx.MockTransport(
+        lambda r: (
+            httpx.Response(200, json={"models": [{"name": n} for n in installed]})
+            if r.url.path == "/api/tags"
+            else httpx.Response(200, json={"choices": [{"message": {"content": "hi"}}]})
+        )
+    )
+
+    def spy(request):
+        seen.append(request)
+        return orig.handle_request(request)
+
+    monkeypatch.setattr(pv, "_transport", httpx.MockTransport(spy))
+    pv.complete(pv.ProviderConfig("ollama", model, OLLAMA), "s", MSGS, 10)
+    return json.loads([r for r in seen if r.url.path.endswith("/completions")][0].content)
+
+
+@pytest.mark.parametrize(
+    "model,installed,want",
+    [
+        ("qwen3.5:latest", ["qwen3.5:4b"], "qwen3.5:4b"),
+        ("qwen3.5:latest", ["qwen3.5:4b", "qwen3.5:9b"], "qwen3.5:latest"),
+        ("qwen3.5:latest", ["qwen3.5:latest", "qwen3.5:4b"], "qwen3.5:latest"),
+        ("qwen3.5:4b:latest", ["qwen3.5:4b"], "qwen3.5:4b"),
+        ("qwen3.5:4b:latest", ["qwen3.5:9b"], "qwen3.5:4b:latest"),
+        ("qwen3.5", ["qwen3.5:4b"], "qwen3.5:4b"),
+    ],
+)
+def test_ollama_name_resolution(monkeypatch, model, installed, want):
+    assert _chat_model(monkeypatch, installed, model)["model"] == want
+
+
+def test_ollama_min_token_budget(monkeypatch):
+    assert _chat_model(monkeypatch, [], "llama3.2:3b")["max_tokens"] == pv.OLLAMA_MIN_TOKENS
+
+
+def test_empty_content_with_reasoning_is_clear_error(monkeypatch):
+    msg = {"content": "", "reasoning": "let me think about secrets..."}
+    _mock(monkeypatch, lambda r: httpx.Response(200, json={"choices": [{"message": msg}]}))
+    with pytest.raises(pv.AIError, match="whole reply budget") as e:
+        pv.complete(pv.ProviderConfig("ollama", "m:1", OLLAMA), "s", MSGS, 10)
+    assert "secrets" not in str(e.value)

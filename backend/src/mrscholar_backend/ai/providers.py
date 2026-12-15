@@ -22,6 +22,11 @@ READ_TIMEOUT = 120.0
 MAX_RESPONSE_BYTES = 2_000_000
 MAX_URL_LEN = 300
 MAX_MODEL_LEN = 100
+LIST_CONNECT_TIMEOUT = 3.0
+LIST_READ_TIMEOUT = 5.0
+MAX_LOCAL_MODELS = 200
+MAX_LISTED_IN_ERROR = 10
+OLLAMA_MIN_TOKENS = 4096
 _MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+\-]{0,99}")
 _ID_RE = re.compile(r"[a-z][a-z0-9_]{1,30}")
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -247,6 +252,9 @@ def _complete_openai(
         raise AIError(str(e)) from None
     if not base:
         raise AIError("No base URL is set for this provider.")
+    if preset.id == "ollama":
+        cfg = _resolve_ollama_model(cfg, base)
+        max_tokens = max(max_tokens, OLLAMA_MIN_TOKENS)  # thinking models spend budget on thought
     headers = {"Content-Type": "application/json"}
     key = get_api_key()
     if preset.needs_key and not key:
@@ -281,9 +289,105 @@ def _complete_openai(
         raise AIError("The AI provider rejected the API key. Check it in Settings.")
     if status == 429:
         raise AIError("The AI provider rate limit was reached. Try again in a moment.")
+    if status == 404 and preset.id == "ollama" and b"not found" in data.lower():
+        raise AIError(_ollama_missing_message(cfg.model, base))
     if status >= 400:
         raise AIError(_status_message(status, data))
     return _parse_openai(data)
+
+
+def _ollama_tags_url(base: str) -> str:
+    base = base.rstrip("/")
+    if base.endswith("/v1"):
+        base = base[:-3]
+    return f"{base}/api/tags"
+
+
+def list_local_models(base_url: str) -> list[str] | None:
+    """Names of the models installed in a local Ollama, or None if it is not reachable.
+
+    Only loopback hosts are contacted (AIError otherwise). No API key is sent, redirects are not
+    followed and the response size is capped.
+    """
+    try:
+        base = validate_base_url(base_url)
+        host = urlsplit(base).hostname or ""
+    except ValueError:
+        raise AIError("Invalid base URL.") from None
+    if not base or not _is_local(host):
+        raise AIError("Listing models is only allowed for a local (loopback) address.")
+    timeout = httpx.Timeout(LIST_READ_TIMEOUT, connect=LIST_CONNECT_TIMEOUT)
+    try:
+        with httpx.Client(
+            transport=_transport, timeout=timeout, follow_redirects=False, trust_env=False
+        ) as client:
+            with client.stream("GET", _ollama_tags_url(base)) as resp:
+                status = resp.status_code
+                data = _read_capped(resp)
+    except (httpx.HTTPError, AIError):
+        return None
+    if status != 200:
+        return None
+    obj = _json(data)
+    items = obj.get("models") if isinstance(obj, dict) else None
+    if not isinstance(items, list):
+        return None
+    names: list[str] = []
+    for item in items:
+        name = item.get("name") if isinstance(item, dict) else None
+        if isinstance(name, str) and _MODEL_RE.fullmatch(name) and name not in names:
+            names.append(name)
+            if len(names) >= MAX_LOCAL_MODELS:
+                break
+    return names
+
+
+def _installed_or_empty(base: str) -> list[str]:
+    try:
+        return list_local_models(base) or []
+    except AIError:
+        return []
+
+
+def pick_installed(model: str, installed: list[str]) -> str:
+    """Map a sloppy Ollama model name to an installed one when that is unambiguous."""
+    if model in installed:
+        return model
+    if model.endswith(":latest"):
+        stem = model[: -len(":latest")]
+        if stem in installed:  # "qwen3.5:4b:latest" -> "qwen3.5:4b"
+            return stem
+        family = stem.split(":")[0] if stem.count(":") == 0 else ""
+    elif ":" not in model:
+        family = model
+    else:
+        return model
+    if not family:
+        return model
+    matches = [m for m in installed if m.startswith(f"{family}:")]
+    return matches[0] if len(matches) == 1 else model
+
+
+def _resolve_ollama_model(cfg: ProviderConfig, base: str) -> ProviderConfig:
+    if ":" in cfg.model and not cfg.model.endswith(":latest"):
+        return cfg  # an explicit tag: no listing call needed
+    model = pick_installed(cfg.model, _installed_or_empty(base))
+    return cfg if model == cfg.model else ProviderConfig(cfg.provider, model, cfg.base_url)
+
+
+def _ollama_missing_message(model: str, base: str) -> str:
+    names = _installed_or_empty(base)
+    if names:
+        shown = ", ".join(names[:MAX_LISTED_IN_ERROR])
+        if len(names) > MAX_LISTED_IN_ERROR:
+            shown += ", ..."
+        installed = f"Installed: {shown}."
+    else:
+        installed = "No models installed."
+    return (
+        f"Model '{model}' is not installed in Ollama. {installed} "
+        f"Set one in Settings \u2192 AI Advisor, or run `ollama pull {model}`."
+    )
 
 
 def _read_capped(resp: httpx.Response) -> bytes:
@@ -318,6 +422,9 @@ def _status_message(status: int, data: bytes) -> str:
     return f"{base} {detail}".strip()
 
 
+_REASONING_KEYS = ("reasoning", "reasoning_content")
+
+
 def _parse_openai(data: bytes) -> str:
     obj = _json(data)
     try:
@@ -329,5 +436,11 @@ def _parse_openai(data: bytes) -> str:
             p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text"
         )
     if not isinstance(content, str) or not content.strip():
+        msg = obj["choices"][0]["message"]
+        if any(isinstance(msg.get(k), str) and msg[k].strip() for k in _REASONING_KEYS):
+            raise AIError(
+                "The model used its whole reply budget on thinking and returned no answer. "
+                "Try again or choose a non-thinking model."
+            )
         raise AIError("The AI provider returned an empty answer.")
     return content.strip()

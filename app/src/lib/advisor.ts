@@ -57,6 +57,10 @@ export function saveSettings(s: { provider: string; model?: string; base_url?: s
   return call<AdvisorSettings>("/advisor/settings", jsonInit("PUT", body), false);
 }
 
+export interface LocalModels { models: string[]; reachable: boolean }
+export const getLocalModels = (provider: "ollama" | "custom") =>
+  call<LocalModels>(`/advisor/local-models?provider=${provider}`, {}, false);
+
 export const testConnection = () => call<{ ok: boolean; message: string }>("/advisor/test", { method: "POST" }, false);
 
 /** Last 20 turns, each cut to the server limit. */
