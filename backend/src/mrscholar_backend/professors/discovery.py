@@ -21,7 +21,7 @@ RECENT_PAPERS = 5
 MAX_TOPICS_STORED = 8
 AUTHOR_CHUNK = 20
 ROR_RE = re.compile(r"https://ror\.org/[0-9a-z]{9}")
-_ORCID = re.compile(r"(\d{4}-\d{4}-\d{4}-\d{3}[\dX])")
+_ORCID = re.compile(r"([0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X])")
 
 
 def need_id(value: int | None) -> int:
@@ -79,6 +79,23 @@ def _author_topics(author: dict[str, Any]) -> list[str]:
         if len(out) >= MAX_TOPICS_STORED:
             break
     return out
+
+
+COUNTRY_RE = re.compile(r"[A-Z]{2}")
+
+
+def author_country(author: dict[str, Any]) -> str | None:
+    """Country code of the author's last known institution (two upper-case letters), if any."""
+    for inst in author.get("last_known_institutions") or []:
+        code = inst.get("country_code") if isinstance(inst, dict) else None
+        if isinstance(code, str) and COUNTRY_RE.fullmatch(code.upper()):
+            return code.upper()
+    return None
+
+
+def uni_country(uni: University) -> str | None:
+    code = (uni.country or "").strip().upper()
+    return code if COUNTRY_RE.fullmatch(code) else None
 
 
 def _is_senior(author: dict[str, Any]) -> bool:
@@ -179,6 +196,8 @@ def _upsert_professor(
     prof.topics = _author_topics(a) or prof.topics
     prof.citations = _int(a.get("cited_by_count"))
     prof.h_index = _int(stats.get("h_index"))
+    prof.works_count = _int(a.get("works_count")) if "works_count" in a else prof.works_count
+    prof.country_code = author_country(a) or prof.country_code or uni_country(uni)
     prof.last_refreshed = now.replace(tzinfo=None)
     session.add(prof)
     session.flush()

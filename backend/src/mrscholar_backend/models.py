@@ -286,6 +286,13 @@ class Professor(SQLModel, table=True):
         sa_column=Column(Text, nullable=False, index=True, server_default=text("'unknown'")),
     )
     last_refreshed: datetime | None = dtcol()
+    country_code: str | None = txt()
+    homepage_url: str | None = txt()
+    links: list[dict[str, str]] = jlist()  # [{label, url}], http(s) only
+    works_count: int | None = Field(default=None, sa_column=Column(Integer))
+    recent_works: list[dict[str, Any]] = jlist()  # [{title, year, venue, doi, url}], newest first
+    keywords: list[str] = jlist()
+    enriched_at: datetime | None = dtcol()
 
 
 class ProfessorSignal(SQLModel, table=True):

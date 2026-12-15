@@ -7,7 +7,7 @@ vi.mock("../lib/api", () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a), ap
 const downloadFromApi = vi.fn();
 vi.mock("../lib/download", () => ({ downloadFromApi: (...a: unknown[]) => downloadFromApi(...a), revealSaved: vi.fn().mockResolvedValue(undefined) }));
 
-import type { AdvisorDocument, Source } from "../lib/advisor";
+import type { AdvisorDocument, Readiness, Source } from "../lib/advisor";
 import { Advisor } from "./Advisor";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -28,6 +28,7 @@ let root: Root;
 let host: HTMLElement;
 let onSettings = vi.fn();
 let onOpenSource = vi.fn();
+let onNavigate = vi.fn();
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 const wait = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 const btn = (t: string) => [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim().includes(t))!;
@@ -49,10 +50,11 @@ async function mount(handler: Handler) {
   });
   onSettings = vi.fn();
   onOpenSource = vi.fn();
+  onNavigate = vi.fn();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root.render(<Advisor onOpenSettings={() => onSettings()} onOpenSource={onOpenSource} />));
+  act(() => root.render(<Advisor onOpenSettings={() => onSettings()} onOpenSource={onOpenSource} onNavigate={onNavigate} />));
   await flush();
 }
 const tab = (name: string) => act(async () => { const t = btn(name); t.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); t.click(); t.focus(); });
@@ -320,5 +322,68 @@ describe("Advisor SOP", () => {
     await act(async () => btn("Get feedback").click());
     await flush();
     expect(host.querySelector('[role="alert"]')!.textContent).toBe("Provider error.");
+  });
+});
+
+describe("Advisor readiness", () => {
+  const ready: Readiness = {
+    score: 35,
+    gaps: [
+      { key: "gpa", label: "GPA or grades", why: "Many scholarships have grade cut-offs.", where: "profile" },
+      { key: "professors", label: "Professors", why: "No professors collected yet: run professor discovery in Sources.", where: "sources" },
+      { key: "papers", label: "Research papers", why: "No papers collected yet.", where: "research" },
+      { key: "countries", label: "Target countries", why: "Focus the list.", where: "profile" },
+    ],
+  };
+  const handler: Handler = (p) => (p === "/advisor/readiness" ? res(200, ready) : p === "/advisor/ask" ? res(200, { answer: "Limited answer", sources: [], readiness: ready }) : undefined);
+
+  it("shows the score bar and gaps, and navigates to Profile or Sources", async () => {
+    await mount(handler);
+    const card = host.querySelector('section[aria-label="Improve your results"]')!;
+    expect(card.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow")).toBe("35");
+    expect(card.textContent).toContain("No professors collected yet: run professor discovery in Sources.");
+    await act(async () => (card.querySelector('button[aria-label="GPA or grades: open Profile"]') as HTMLButtonElement).click());
+    expect(onNavigate).toHaveBeenLastCalledWith("profile");
+    await act(async () => (card.querySelector('button[aria-label="Professors: open Sources"]') as HTMLButtonElement).click());
+    expect(onNavigate).toHaveBeenLastCalledWith("sources");
+    await act(async () => (card.querySelector('button[aria-label="Research papers: open Sources"]') as HTMLButtonElement).click());
+    expect(onNavigate).toHaveBeenLastCalledWith("sources");
+  });
+
+  it("collapses", async () => {
+    await mount(handler);
+    const toggle = host.querySelector('section[aria-label="Improve your results"] button[aria-expanded]') as HTMLButtonElement;
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(host.textContent).not.toContain("Many scholarships have grade cut-offs.");
+  });
+
+  it("shows a compact note under an answer that had gaps, and none without gaps", async () => {
+    await mount(handler);
+    await send("hello");
+    const note = host.querySelector('[data-testid="readiness-note"]')!;
+    expect(note.textContent).toContain("GPA or grades, Professors, Research papers and 1 more");
+    await act(async () => (note.querySelector("button") as HTMLButtonElement).click());
+    expect(onNavigate).toHaveBeenCalledWith("profile");
+    act(() => root.unmount());
+    host.remove();
+    window.localStorage.clear();
+    await mount((p) => (p === "/advisor/ask" ? res(200, { answer: "Full", sources: [], readiness: { score: 100, gaps: [] } }) : undefined));
+    await send("hello");
+    expect(host.querySelector('[data-testid="readiness-note"]')).toBeNull();
+  });
+
+  it("copes with a missing or malformed readiness payload", async () => {
+    await mount(() => undefined);
+    expect(host.querySelector('section[aria-label="Improve your results"]')).toBeNull();
+    expect(host.textContent).toContain("AI Advisor");
+  });
+
+  it("shows the note under a generated strategy", async () => {
+    await mount((p) => (p === "/advisor/strategy" ? res(200, doc({ readiness: ready })) : undefined));
+    await tab("Strategy");
+    await act(async () => btn("Generate strategy").click());
+    await flush();
+    expect(host.querySelector('[data-testid="readiness-note"]')!.textContent).toContain("GPA or grades");
   });
 });

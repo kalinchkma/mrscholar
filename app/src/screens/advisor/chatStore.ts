@@ -1,4 +1,4 @@
-import type { Source } from "../../lib/advisor";
+import { parseReadiness, type Readiness, type Source } from "../../lib/advisor";
 
 export const CHAT_KEY = "mrscholar.advisor.chat";
 export const MAX_STORED = 50;
@@ -7,6 +7,7 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   sources?: Source[];
+  readiness?: Readiness;
 }
 
 function isSource(x: unknown): x is Source {
@@ -29,7 +30,10 @@ export function loadChat(): ChatMessage[] {
     return data
       .filter(isMessage)
       .slice(-MAX_STORED)
-      .map((m) => ({ role: m.role, content: m.content, ...(Array.isArray(m.sources) ? { sources: m.sources.filter(isSource) } : {}) }));
+      .map((m) => {
+        const readiness = parseReadiness(m.readiness);
+        return { role: m.role, content: m.content, ...(Array.isArray(m.sources) ? { sources: m.sources.filter(isSource) } : {}), ...(readiness ? { readiness } : {}) };
+      });
   } catch {
     return [];
   }

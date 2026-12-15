@@ -1,9 +1,11 @@
 """Professors (+signals), papers and paper collections."""
 
+from enum import StrEnum
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from sqlalchemy import func, text
+from pydantic import AfterValidator
+from sqlalchemy import false, func, or_, text
 from sqlmodel import col, select
 
 from .. import schemas as s
@@ -30,6 +32,18 @@ from .deps import (
 )
 
 Q = Annotated[str | None, Query(max_length=200)]
+# Exact-match filters refuse NUL bytes (422). ``q`` keeps the shared search behaviour: NUL is
+# dropped as a non-word character (test_search covers it).
+QNoNul = Annotated[str | None, Query(max_length=200), AfterValidator(s._no_nul)]
+
+
+class ProfessorSort(StrEnum):
+    name = "name"
+    citations = "citations"
+    h_index = "h_index"
+    works = "works"
+    recent = "recent"  # newest publication first
+
 
 professors = APIRouter(prefix="/professors", tags=["professors"])
 Crud(
@@ -48,23 +62,32 @@ def list_professors(
     session: SessionDep,
     page: PageDep,
     q: Q = None,
-    university_id: int | None = None,
-    country: Annotated[str | None, Query(max_length=100)] = None,
+    university_id: Annotated[int | None, Query(ge=1, le=2_147_483_647)] = None,
+    country: mu.CountryText | None = None,
     accepting_status: s.AcceptingStatus | None = None,
-    topic: Q = None,
+    topic: QNoNul = None,
+    has_contact: bool | None = None,
+    sort: ProfessorSort = ProfessorSort.name,
     countries: mu.CountryCodes = None,
     university_ids: mu.IntIds = None,
     topics: mu.Labels = None,
     accepting_statuses: Annotated[list[s.AcceptingStatus] | None, mu.CAP] = None,
     positions: mu.Labels = None,
 ):
+    """Professors, filtered and sorted. ``country`` is an ISO code or a country name (matches the
+    professor's own country or the university's); ``has_contact`` means a public email, homepage
+    or lab page is known; ``sort`` is name (default, A-Z), citations, h_index, works or recent
+    (newest publication), all descending with missing values last."""
     stmt = select(Professor)
     if countries:
         stmt = stmt.where(
-            col(Professor.university_id).in_(
-                select(University.id).where(
-                    col(University.country).in_(mu.country_values(countries))
-                )
+            or_(
+                col(Professor.country_code).in_([c.upper() for c in countries]),
+                col(Professor.university_id).in_(
+                    select(University.id).where(
+                        col(University.country).in_(mu.country_values(countries))
+                    )
+                ),
             )
         )
     if university_ids:
@@ -82,11 +105,23 @@ def list_professors(
     if university_id is not None:
         stmt = stmt.where(Professor.university_id == university_id)
     if country:
+        code = _country_code(country)
+        spellings = mu.country_values_loose([country, *([code] if code else [])])
         stmt = stmt.where(
-            col(Professor.university_id).in_(
-                select(University.id).where(University.country == country)
+            or_(
+                col(Professor.country_code) == code if code else false(),
+                col(Professor.university_id).in_(
+                    select(University.id).where(col(University.country).in_(spellings))
+                ),
             )
         )
+    if has_contact is not None:
+        known = or_(
+            func.coalesce(Professor.email, "") != "",
+            func.coalesce(Professor.homepage_url, "") != "",
+            func.coalesce(Professor.lab_url, "") != "",
+        )
+        stmt = stmt.where(known if has_contact else ~known)
     if accepting_status:
         stmt = stmt.where(Professor.accepting_status == accepting_status.value)
     if topic:
@@ -96,8 +131,34 @@ def list_professors(
                 "WHERE json_each.value = :topic_filter)"
             ).bindparams(topic_filter=topic)
         )
-    rows, total = paginate(session, stmt.order_by(Professor.name, Professor.id), page)
+    rows, total = paginate(session, stmt.order_by(*_professor_order(sort)), page)
     return make_page(rows, total, page)
+
+
+def _country_code(value: str) -> str | None:
+    """ISO code for a code or an English country name (any case), else None."""
+    v = value.strip()
+    if len(v) == 2 and v.upper() in mu._BY_CODE:
+        return v.upper()
+    for code, name in mu._BY_CODE.items():
+        if name.lower() == v.lower():
+            return code
+    return None
+
+
+def _professor_order(sort: ProfessorSort) -> list:
+    tail = [col(Professor.name), col(Professor.id)]
+    if sort == ProfessorSort.name:
+        return tail
+    if sort == ProfessorSort.recent:
+        newest = func.json_extract(Professor.recent_works, "$[0].year")
+        return [newest.desc(), col(Professor.citations).desc(), *tail]
+    key = {
+        ProfessorSort.citations: Professor.citations,
+        ProfessorSort.h_index: Professor.h_index,
+        ProfessorSort.works: Professor.works_count,
+    }[sort]
+    return [col(key).desc(), *tail]
 
 
 @professors.get("/{item_id}/signals", response_model=s.Page[s.SignalRead])

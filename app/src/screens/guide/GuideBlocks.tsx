@@ -22,13 +22,14 @@ function inline(nodes: Inline[]): ReactNode[] {
   });
 }
 
-function CheckRow({ label, checked, onChange }: { label: ReactNode[]; checked: boolean; onChange: (v: boolean) => void }) {
+function CheckRow({ label, checked, onChange, num }: { label: ReactNode[]; checked: boolean; onChange: (v: boolean) => void; num?: number }) {
   const id = useId();
   return (
     <li className="list-none">
       <label htmlFor={id} className="flex cursor-pointer items-start gap-3 rounded-md border border-line bg-surface px-3 py-2.5 transition-colors hover:bg-surface-2 has-[:focus-visible]:border-ring">
         <Checkbox id={id} checked={checked} onCheckedChange={(v) => onChange(v === true)} className="mt-1" />
-        <span className={checked ? "text-muted line-through" : "text-fg"}>{label}</span>
+        {num !== undefined && <span aria-hidden="true" className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft font-mono text-xs font-medium text-accent">{num}</span>}
+        <span className={checked ? "min-w-0 text-muted line-through" : "min-w-0 text-fg"}>{label}</span>
       </label>
     </li>
   );
@@ -47,7 +48,7 @@ export function GuideBlocks({
   onToggle: (key: string, value: boolean) => void;
 }) {
   return (
-    <div className="flex flex-col gap-4 text-base leading-7 text-fg">
+    <div className="flex max-w-[70ch] flex-col gap-4 text-base leading-7 text-fg">
       {blocks.map((b, i) => {
         switch (b.t) {
           case "heading":
@@ -57,14 +58,13 @@ export function GuideBlocks({
           case "quote":
             return <Note key={i} icon={Info}>{inline(b.c)}</Note>;
           case "ol":
+            // Numbered steps are tickable, so a guide doubles as a to-do list.
             return (
-              <ol key={i} className="flex flex-col gap-2.5">
-                {b.items.map((it, j) => (
-                  <li key={j} className="flex gap-3">
-                    <span aria-hidden="true" className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft font-mono text-xs font-medium text-accent">{j + 1}</span>
-                    <span className="min-w-0 max-w-prose">{inline(it)}</span>
-                  </li>
-                ))}
+              <ol key={i} aria-label="Steps" className="flex flex-col gap-2">
+                {b.items.map((it, j) => {
+                  const key = `${scope}:${i}:${j}`;
+                  return <CheckRow key={j} num={j + 1} label={inline(it)} checked={isChecked(key, false)} onChange={(v) => onToggle(key, v)} />;
+                })}
               </ol>
             );
           case "ul": {

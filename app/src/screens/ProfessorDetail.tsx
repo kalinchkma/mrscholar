@@ -1,37 +1,47 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { apiJson } from "../lib/api";
 import { progressLine, resultNumber, type JobStarted } from "../lib/tasks";
 import { useJob, useJobDone, useTasks } from "../lib/TasksProvider";
 import { formatDate, formatDateTime, label } from "../lib/format";
 import { jsonInit, useApiQuery } from "../lib/hooks";
 import { ACCEPTING_LABEL, scanErrorMessage } from "../lib/professors";
+import { contactGuidance, contactTitle, countryName, enrichErrorMessage, safeContacts, safeLinks, workHref, type ProfessorFull } from "../lib/professorDirectory";
 import { enumOptions, facetOptions, mergeOptions } from "../lib/choices";
 import { professorPatchBody } from "../lib/peopleOptions";
 import { topicOptions } from "../lib/vocab";
 import { MultiSelect } from "@/components/MultiSelect";
 import { SearchSelect } from "@/components/SearchSelect";
 import { useProfessorFacets, useVocabData, useVocabOptions } from "./professors/useChoices";
-import type { DraftOut, OutreachEmail, Page, Paper, Professor, Signal } from "../lib/types";
+import { ExternalAnchor } from "./professors/ExternalAnchor";
+import type { DraftOut, OutreachEmail, Page, Professor, Signal } from "../lib/types";
 import { DraftStarter, EmailEditor } from "../components/EmailDraft";
 import { SafeLink } from "../components/SafeLink";
-import { ArrowLeft, BookOpen, Building2, Mail, Quote, Users } from "lucide-react";
+import { ArrowLeft, BookOpen, Building2, Compass, Globe, KeyRound, Link2, Mail, MapPin, Quote, RefreshCw, Users } from "lucide-react";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, TextField } from "../components/ui";
 import { InlineError, MetaItem, PageHeader, PageShell } from "./parts";
 
 export function ProfessorDetail({ id, onBack }: { id: number; onBack: () => void }) {
-  const prof = useApiQuery<Professor>(`/professors/${id}`);
+  const prof = useApiQuery<ProfessorFull>(`/professors/${id}`);
   if (prof.loading) return <Loading what="Loading professor" />;
   if (prof.error || !prof.data) return <ErrorBox error={prof.error ?? new Error("Not found")} onRetry={prof.reload} />;
   return <Body professor={prof.data} reload={prof.reload} onBack={onBack} />;
 }
 
-function Body({ professor, reload, onBack }: { professor: Professor; reload: () => void; onBack: () => void }) {
-  const papers = useApiQuery<Page<Paper>>(`/professors/${professor.id}/papers?limit=10`);
+const CONTACT_ICON: Record<string, typeof Mail> = { email: Mail, homepage: Globe, lab: Building2, orcid: Link2, openalex: Link2 };
+const BTN = "inline-flex min-h-9 items-center gap-2 rounded-md border border-line bg-surface px-3 text-sm font-medium text-fg no-underline hover:border-accent hover:bg-accent-soft";
+
+function Body({ professor, reload, onBack }: { professor: ProfessorFull; reload: () => void; onBack: () => void }) {
   const signals = useApiQuery<Page<Signal>>(`/professors/${professor.id}/signals?limit=50`);
   const emails = useApiQuery<Page<OutreachEmail>>(`/outreach-emails?professor_id=${professor.id}&limit=50`);
+  const facets = useProfessorFacets();
   const [openEmail, setOpenEmail] = useState<OutreachEmail | null>(null);
   const [drafting, setDrafting] = useState(false);
   const acc = ACCEPTING_LABEL[professor.accepting_status];
+  const contacts = useMemo(() => safeContacts(professor.contact), [professor.contact]);
+  const links = useMemo(() => safeLinks(professor.links), [professor.links]);
+  const university = facets?.universities.find((u) => u.value === String(professor.university_id))?.label ?? null;
+  const place = [university, countryName(professor.country_code)].filter(Boolean).join(", ");
+  const keywords = [...new Set([...professor.keywords, ...professor.topics])];
 
   return (
     <PageShell>
@@ -39,46 +49,89 @@ function Body({ professor, reload, onBack }: { professor: Professor; reload: () 
         <Button onClick={onBack}><ArrowLeft aria-hidden="true" />Back to professors</Button>
       </div>
       <PageHeader title={professor.name} />
-      <Card>
+      <Card className="gap-3">
         <MetaItem icon={Building2} className="text-sm">{[professor.position, professor.department, professor.lab_name].filter(Boolean).join(" - ") || "No details"}</MetaItem>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        {place && <MetaItem icon={MapPin} className="text-sm">{place}</MetaItem>}
+        <div className="flex flex-wrap items-center gap-2">
           <Badge tone={acc.tone}>{acc.text}</Badge>
-          {professor.citations != null && <span className="text-sm">{professor.citations.toLocaleString()} citations</span>}
-          {professor.h_index != null && <span className="text-sm">h-index {professor.h_index}</span>}
         </div>
-        {professor.topics.length > 0 && (
-          <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Topics">
-            {professor.topics.map((t) => (
-              <li key={t}><Badge>{t}</Badge></li>
-            ))}
+        <dl aria-label="Metrics" className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+          <div className="flex gap-1"><dt className="text-muted">h-index</dt><dd className="font-medium tabular-nums">{professor.h_index ?? "-"}</dd></div>
+          <div className="flex gap-1"><dt className="text-muted">Citations</dt><dd className="font-medium tabular-nums">{professor.citations != null ? professor.citations.toLocaleString() : "-"}</dd></div>
+          <div className="flex gap-1"><dt className="text-muted">Works</dt><dd className="font-medium tabular-nums">{professor.works_count != null ? professor.works_count.toLocaleString() : "-"}</dd></div>
+        </dl>
+        {contacts.length > 0 ? (
+          <ul className="flex flex-wrap gap-2" aria-label="Contact">
+            {contacts.map((c) => {
+              const Icon = CONTACT_ICON[c.kind] ?? Link2;
+              return (
+                <li key={`${c.kind}-${c.url}`}>
+                  <ExternalAnchor href={c.url} className={BTN}><Icon className="size-4" aria-hidden="true" />{contactTitle(c)}</ExternalAnchor>
+                </li>
+              );
+            })}
           </ul>
+        ) : (
+          <p className="text-sm text-muted">No contact route found yet.</p>
         )}
+        <RefreshPanel professor={professor} onRefreshed={reload} />
       </Card>
 
-      <ContactForm professor={professor} onSaved={reload} />
-
-      <section aria-labelledby="papers-h">
-        <h2 id="papers-h" className="mb-2 flex items-center gap-2 text-base font-semibold"><BookOpen className="size-4 text-muted" aria-hidden="true" />Recent papers</h2>
-        {papers.loading ? <Loading what="Loading papers" /> : papers.error ? <ErrorBox error={papers.error} onRetry={papers.reload} /> : !papers.data?.items.length ? (
-          <Empty>No papers collected yet.</Empty>
+      <section aria-labelledby="reach-h">
+        <h2 id="reach-h" className="mb-2 flex items-center gap-2 text-base font-semibold"><Compass className="size-4 text-muted" aria-hidden="true" />How to reach</h2>
+        {contacts.length === 0 ? (
+          <Empty>No public contact was found. Press "Refresh details" to look again, or search the university directory for this person.</Empty>
         ) : (
-          <ul className="space-y-2">
-            {papers.data.items.map((p) => (
-              <li key={p.id} className="rounded-lg border border-line bg-surface p-3 shadow-xs">
-                <p className="font-medium break-words">{p.title}</p>
-                <p className="text-sm text-muted">
-                  {[p.venue, p.year].filter(Boolean).join(", ")}
-                  {p.citations != null ? ` - ${p.citations} citations` : ""}
-                </p>
-                {p.doi && (
-                  <p className="text-sm">
-                    <SafeLink href={/^https?:\/\//i.test(p.doi) ? p.doi : `https://doi.org/${encodeURI(p.doi)}`}>DOI {p.doi}</SafeLink>
-                  </p>
-                )}
+          <ol className="space-y-2">
+            {contacts.map((c, i) => (
+              <li key={`${c.kind}-${c.url}`} className="rounded-lg border border-line bg-surface p-3 shadow-xs">
+                <p className="text-sm font-medium"><span className="text-muted">{i + 1}.</span> <ExternalAnchor href={c.url}>{contactTitle(c)}</ExternalAnchor></p>
+                <p className="text-sm text-muted">{contactGuidance(c.kind)}</p>
               </li>
             ))}
+          </ol>
+        )}
+      </section>
+
+      {links.length > 0 && (
+        <section aria-labelledby="links-h">
+          <h2 id="links-h" className="mb-2 flex items-center gap-2 text-base font-semibold"><Link2 className="size-4 text-muted" aria-hidden="true" />Links</h2>
+          <ul className="flex flex-col gap-1 text-sm">
+            {links.map((l) => <li key={l.url}><ExternalAnchor href={l.url}>{l.label || l.url}</ExternalAnchor></li>)}
+          </ul>
+        </section>
+      )}
+
+      <section aria-labelledby="papers-h">
+        <h2 id="papers-h" className="mb-2 flex items-center gap-2 text-base font-semibold"><BookOpen className="size-4 text-muted" aria-hidden="true" />Recent publications</h2>
+        {professor.recent_works.length === 0 ? (
+          <Empty>No publications collected yet. Press "Refresh details" to load them.</Empty>
+        ) : (
+          <ul className="space-y-2">
+            {professor.recent_works.map((w, i) => {
+              const href = workHref(w);
+              return (
+                <li key={`${w.title}-${i}`} className="rounded-lg border border-line bg-surface p-3 shadow-xs">
+                  <p className="font-medium break-words">{href ? <ExternalAnchor href={href}>{w.title}</ExternalAnchor> : w.title}</p>
+                  <p className="text-sm text-muted">{[w.venue, w.year].filter(Boolean).join(", ")}</p>
+                  {w.doi && <p className="text-sm text-muted break-all">DOI {w.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, "")}</p>}
+                </li>
+              );
+            })}
           </ul>
         )}
+      </section>
+
+      {keywords.length > 0 && (
+        <section aria-labelledby="kw-h">
+          <h2 id="kw-h" className="mb-2 flex items-center gap-2 text-base font-semibold"><KeyRound className="size-4 text-muted" aria-hidden="true" />Keywords and topics</h2>
+          <ul className="flex flex-wrap gap-1.5">{keywords.map((t) => <li key={t}><Badge>{t}</Badge></li>)}</ul>
+        </section>
+      )}
+
+      <section aria-labelledby="edit-h" className="flex flex-col gap-2">
+        <h2 id="edit-h" className="text-base font-semibold">Your notes on contact details</h2>
+        <ContactForm professor={professor} onSaved={reload} />
       </section>
 
       <section aria-labelledby="signals-h">
@@ -132,6 +185,50 @@ function Body({ professor, reload, onBack }: { professor: Professor; reload: () 
         {openEmail && <div><Button onClick={() => { setOpenEmail(null); setDrafting(true); }}>Start another draft</Button></div>}
       </section>
     </PageShell>
+  );
+}
+
+/** "Refresh details": POST /professors/{id}/enrich, follow the job, then reload the professor. */
+function RefreshPanel({ professor, onRefreshed }: { professor: ProfessorFull; onRefreshed: () => void }) {
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState("");
+  const tasks = useTasks();
+  const { active: job, last } = useJob("professor_enrich", professor.id);
+  const busy = starting || job !== undefined;
+  useJobDone("professor_enrich", onRefreshed, professor.id);
+
+  async function refresh() {
+    setStarting(true);
+    setError("");
+    try {
+      await tasks.startJob(() => apiJson<JobStarted>(`/professors/${professor.id}/enrich`, jsonInit("POST", undefined)), { kind: "professor_enrich", target: professor.id });
+    } catch (e) {
+      setError(enrichErrorMessage(e));
+    } finally {
+      setStarting(false);
+    }
+  }
+  const warnings = Array.isArray(last?.result?.warnings) ? (last.result.warnings as unknown[]).filter((w): w is string => typeof w === "string") : [];
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button disabled={busy} onClick={() => void refresh()}><RefreshCw className={busy ? "animate-spin" : undefined} aria-hidden="true" />{busy ? "Refreshing..." : "Refresh details"}</Button>
+        <span className="text-xs text-muted">{professor.enriched_at ? `Last refreshed ${formatDate(professor.enriched_at)}` : "Not refreshed yet"}</span>
+      </div>
+      <div aria-live="polite" className="flex flex-col gap-2">
+        {job && <p role="status" className="text-sm text-muted">{progressLine(job) || "Loading contact details and publications..."}</p>}
+        {error && <InlineError>{error}</InlineError>}
+        {!job && last?.status === "failed" && <InlineError>{`The refresh failed${last.error ? `: ${last.error}` : "."}`}</InlineError>}
+        {!job && last?.status === "done" && (
+          <p role="status" className="text-sm">Details refreshed.</p>
+        )}
+        {!job && warnings.length > 0 && (
+          <ul aria-label="Refresh warnings" className="list-disc pl-5 text-sm text-warn">
+            {warnings.map((w, i) => <li key={i} className="break-words">{w}</li>)}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }
 

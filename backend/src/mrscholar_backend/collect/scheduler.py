@@ -40,6 +40,7 @@ JOB_LABELS = {
     "feeds": "funding feeds",
     "universities": "university page discovery",
     "professors": "professor discovery",
+    "professors_sweep": "worldwide professor sweep",
     "trends": "research trends",
 }
 
@@ -82,15 +83,20 @@ DAY = timedelta(days=1)
 WEEK = timedelta(days=7)
 CRAWL_PERIOD = timedelta(minutes=30)
 # Jobs that work through a queue in small steps: the 'ran recently' guard does not apply.
-BATCH_JOBS = {"universities-crawl"}
+BATCH_JOBS = {"universities-crawl", "professors-sweep"}
+SWEEP_PERIOD = timedelta(minutes=30)
 AUTOMATION_JOBS = {
     "feeds-daily": ("feeds", DAY, 10),
     # Small batches of the university crawl queue; each university is rechecked every 30 days.
     "universities-crawl": ("university_pages", CRAWL_PERIOD, 25),
     "professors-daily": ("professors", DAY, 40),
+    # A few universities per run, rotating through all of them (targets first), then enrich.
+    "professors-sweep": ("professors_sweep", SWEEP_PERIOD, 18),
     "trends-weekly": ("trends", WEEK, 55),
 }
 MISFIRE_GRACE_SECONDS = 3600
+# Jobs that have no entry in the automation module's JOB_KINDS (they are not bootstrap steps).
+EXTRA_JOB_KINDS = {"professors-sweep": "professors_sweep"}
 
 
 def _recently_ran(engine: Engine, kind: str, period: timedelta) -> bool:
@@ -124,7 +130,7 @@ def _guarded(job_id: str, engine: Engine, work: Callable[[], Awaitable[object]])
     from .automation import JOB_KINDS, mark_done, try_mark_running
 
     kind, period, _ = AUTOMATION_JOBS[job_id]
-    api_kind = JOB_KINDS[job_id]
+    api_kind = EXTRA_JOB_KINDS.get(job_id) or JOB_KINDS[job_id]
     claimed = False
     handle: jobs.JobHandle | None = None
     try:
@@ -199,6 +205,19 @@ async def _job_professors(engine: Engine, data_dir: Path) -> None:
         await asyncio.to_thread(client.close)
 
 
+async def _job_professor_sweep(engine: Engine, data_dir: Path) -> None:
+    from ..research.clients import OrcidClient
+    from ..research.professor_discovery import run_professor_sweep
+
+    client = await asyncio.to_thread(_openalex_client, engine, data_dir)
+    orcid = OrcidClient(cache_dir=data_dir / "cache" / "orcid")
+    try:
+        await run_professor_sweep(engine, client=client, orcid=orcid)
+    finally:
+        await asyncio.to_thread(client.close)
+        await asyncio.to_thread(orcid.close)
+
+
 async def _job_trends(engine: Engine, data_dir: Path) -> None:
     from ..research import trends as tr
 
@@ -221,6 +240,7 @@ def _add_automation_jobs(scheduler: BackgroundScheduler, engine: Engine, data_di
         "feeds-daily": lambda: _job_feeds(engine),
         "universities-crawl": lambda: _job_universities(engine),
         "professors-daily": lambda: _job_professors(engine, data_dir),
+        "professors-sweep": lambda: _job_professor_sweep(engine, data_dir),
         "trends-weekly": lambda: _job_trends(engine, data_dir),
     }
     now = datetime.now(UTC)

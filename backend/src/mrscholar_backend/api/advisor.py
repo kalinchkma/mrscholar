@@ -10,6 +10,7 @@ from sqlmodel import col, select
 
 from ..ai import context as ctx
 from ..ai import providers as pv
+from ..ai import readiness as rd
 from ..ai import retrieval as rv
 from ..export import documents as docx
 from ..models import (
@@ -17,6 +18,7 @@ from ..models import (
     AppSetting,
     Opportunity,
     Professor,
+    Profile,
     University,
     utcnow,
 )
@@ -134,9 +136,22 @@ class SourceOut(BaseModel):
     url: str | None = None
 
 
+class GapOut(BaseModel):
+    key: str
+    label: str
+    why: str
+    where: Literal["profile", "sources", "research"]
+
+
+class ReadinessOut(BaseModel):
+    score: int
+    gaps: list[GapOut]
+
+
 class AskOut(BaseModel):
     answer: str
     sources: list[SourceOut]
+    readiness: ReadinessOut | None = None
 
 
 class StrategyIn(BaseModel):
@@ -168,6 +183,7 @@ class DocumentOut(BaseModel):
     title: str
     body_md: str
     sources: list[SourceOut]
+    readiness: ReadinessOut | None = None
     opportunity_id: int | None
     created_at: datetime
     updated_at: datetime
@@ -304,6 +320,21 @@ def test_connection(session: SessionDep):
     return TestOut(ok=True, message="Connected.")
 
 
+def _readiness(session) -> dict[str, Any]:
+    return rd.assess(session, session.get(Profile, 1))
+
+
+@router.get("/readiness", response_model=ReadinessOut)
+def readiness(session: SessionDep):
+    return _readiness(session)
+
+
+def _with_readiness(doc: AdvisorDocument, ready: dict[str, Any]) -> DocumentOut:
+    out = DocumentOut.model_validate(doc, from_attributes=True)
+    out.readiness = ReadinessOut(**ready)
+    return out
+
+
 def _messages(body: AskIn) -> list[dict[str, str]]:
     msgs = [{"role": h.role, "content": h.content} for h in body.history]
     while msgs and msgs[0]["role"] != "user":
@@ -315,17 +346,19 @@ def _messages(body: AskIn) -> list[dict[str, str]]:
 def ask(body: AskIn, session: SessionDep):
     cfg = _configured(session)
     found = rv.retrieve(session, body.question)
+    ready = _readiness(session)
     system = "\n\n".join(
         x
         for x in (
             ctx.SYSTEM_ASK,
             ctx.build_context(session, matches=False, limit=2500),
+            ctx.missing_block(ready["gaps"]),
             found.context,
         )
         if x
     )
     answer = _run(cfg, system, _messages(body), 2000)
-    return AskOut(answer=answer, sources=rv.select_sources(answer, found.items))
+    return AskOut(answer=answer, sources=rv.select_sources(answer, found.items), readiness=ready)
 
 
 def _today() -> str:
@@ -380,11 +413,15 @@ def strategy(session: SessionDep, body: StrategyIn | None = None):
         extra.append(
             ("TOP MATCHES (scraped, untrusted)", "opportunities", [i.line for i in matches])
         )
+    ready = _readiness(session)
+    if ready["gaps"]:
+        extra.append(("MISSING INFO", "missing", ctx.missing_lines(ready["gaps"])))
     system = f"{ctx.SYSTEM_STRATEGY}\n\n{ctx.build_context(session, extra=extra, matches=False)}"
     msgs = [{"role": "user", "content": "Write my application strategy."}]
     answer = _run(cfg, system, msgs, 3500)
     sources = rv.select_sources(answer, [*apps, *matches])
-    return _save(session, "strategy", f"Application strategy \u2013 {_today()}", answer, sources)
+    doc = _save(session, "strategy", f"Application strategy \u2013 {_today()}", answer, sources)
+    return _with_readiness(doc, ready)
 
 
 def _professor_block(session, prof: Professor) -> tuple[str, rv.Item]:
@@ -430,8 +467,10 @@ def sop_draft(body: SopDraftIn, session: SessionDep):
             raise HTTPException(404, "University not found.")
         blocks.append(ctx.wrap("target university", ctx.untrusted(uni.name, 150)))
         names.append(uni.name)
+    ready = _readiness(session)
     parts = [
         ctx.profile_context(session),
+        *([ctx.missing_block(ready["gaps"])] if ready["gaps"] else []),
         *(["TARGET\n" + "\n".join(blocks)] if blocks else []),
     ]
     if body.notes:
@@ -444,7 +483,7 @@ def sop_draft(body: SopDraftIn, session: SessionDep):
     max_tokens = min(max(body.words * 2, 600), 4000)
     answer = _run(cfg, ctx.SYSTEM_SOP_WRITE, [{"role": "user", "content": user}], max_tokens)
     label = " / ".join(ctx.untrusted(n, 80) for n in names) or "general"
-    return _save(
+    doc = _save(
         session,
         "sop",
         f"SOP draft \u2013 {label} \u2013 {_today()}",
@@ -452,6 +491,7 @@ def sop_draft(body: SopDraftIn, session: SessionDep):
         sources,
         body.opportunity_id,
     )
+    return _with_readiness(doc, ready)
 
 
 @router.post("/sop-review", response_model=SopOut)

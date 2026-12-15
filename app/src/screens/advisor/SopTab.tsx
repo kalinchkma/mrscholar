@@ -6,8 +6,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Markdown } from "../../components/Markdown";
 import { Card, Empty } from "../../components/ui";
-import { MAX_NOTES, MAX_SOP, NotConfiguredError, SOP_WORDS_DEFAULT, SOP_WORDS_MAX, SOP_WORDS_MIN, sopDraft, sopReview, type AdvisorDocument, type SopDraftInput, type SopTone } from "../../lib/advisor";
-import { errorText, useDocuments, type OpenSource } from "./common";
+import { MAX_NOTES, MAX_SOP, NotConfiguredError, SOP_WORDS_DEFAULT, SOP_WORDS_MAX, SOP_WORDS_MIN, sopDraft, sopReview, type AdvisorDocument, type Readiness, type SopDraftInput, type SopTone } from "../../lib/advisor";
+import { errorText, useDocuments, type OnNavigate, type OpenSource } from "./common";
+import { ReadinessNote } from "./Readiness";
 import { DocList } from "./DocList";
 import { DocumentView } from "./DocumentView";
 import { GeneratingSkeleton } from "./StrategyTab";
@@ -19,7 +20,7 @@ const TONES: { value: SopTone; label: string }[] = [
   { value: "concise", label: "Concise" },
 ];
 
-function WriteMode({ onNotConfigured, onOpenSource }: { onNotConfigured: () => void; onOpenSource?: OpenSource }) {
+function WriteMode({ onNotConfigured, onOpenSource, onNavigate, onReadiness }: { onNotConfigured: () => void; onOpenSource?: OpenSource; onNavigate?: OnNavigate; onReadiness?: (r: Readiness) => void }) {
   const id = useId();
   const docs = useDocuments("sop");
   const [target, setTarget] = useState<Target | null>(null);
@@ -39,6 +40,7 @@ function WriteMode({ onNotConfigured, onOpenSource }: { onNotConfigured: () => v
     try {
       const d = await sopDraft(input);
       docs.upsert(d);
+      if (d.readiness) onReadiness?.(d.readiness);
       setSelected(d.id);
     } catch (e) {
       if (e instanceof NotConfiguredError) onNotConfigured();
@@ -82,6 +84,7 @@ function WriteMode({ onNotConfigured, onOpenSource }: { onNotConfigured: () => v
         </Card>
         {busy ? <GeneratingSkeleton label="Writing your draft..." /> : current ? <DocumentView key={current.id} doc={current} onUpdated={docs.upsert}
           onDeleted={(i) => { docs.remove(i); setSelected(null); }} onOpenSource={onOpenSource} /> : <Empty>Generate a draft or pick one from your history.</Empty>}
+        {!busy && current && <ReadinessNote readiness={current.readiness ?? undefined} onNavigate={onNavigate} />}
       </div>
     </div>
   );
@@ -121,7 +124,7 @@ function ReviewMode({ onNotConfigured }: { onNotConfigured: () => void }) {
   );
 }
 
-export function SopTab({ onNotConfigured, onOpenSource }: { onNotConfigured: () => void; onOpenSource?: OpenSource }) {
+export function SopTab({ onNotConfigured, onOpenSource, onNavigate, onReadiness }: { onNotConfigured: () => void; onOpenSource?: OpenSource; onNavigate?: OnNavigate; onReadiness?: (r: Readiness) => void }) {
   return (
     <Tabs defaultValue="write">
       <TabsList>
@@ -129,7 +132,7 @@ export function SopTab({ onNotConfigured, onOpenSource }: { onNotConfigured: () 
         <TabsTrigger value="review">Review</TabsTrigger>
       </TabsList>
       <div className="mt-4">
-        <TabsContent value="write"><WriteMode onNotConfigured={onNotConfigured} onOpenSource={onOpenSource} /></TabsContent>
+        <TabsContent value="write"><WriteMode onNotConfigured={onNotConfigured} onOpenSource={onOpenSource} onNavigate={onNavigate} onReadiness={onReadiness} /></TabsContent>
         <TabsContent value="review"><ReviewMode onNotConfigured={onNotConfigured} /></TabsContent>
       </div>
     </Tabs>

@@ -79,6 +79,7 @@ class SourceClient:
     BASE_URL = ""
     ACCEPT = "application/json"
     MIN_INTERVAL = 1.0
+    PATH_RE = _PATH
 
     def __init__(
         self,
@@ -158,7 +159,7 @@ class SourceClient:
     # ------------------------------------------------------------------ requests
 
     def get_bytes(self, path: str, params: dict[str, str]) -> bytes:
-        if not _PATH.fullmatch(path):
+        if not self.PATH_RE.fullmatch(path):
             raise SourceError(f"bad {self.NAME} path")
         file = self._cache_file(path, params)
         cached = self._cache_read(file)
@@ -268,3 +269,21 @@ class CoreClient(SourceClient):
 
     def search(self, params: dict[str, str]) -> dict[str, Any]:
         return self.get_json("v3/search/works", params)
+
+
+_ORCID_PATH = re.compile(
+    r"v3\.0/[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]/(person|researcher-urls|keywords|email)"
+)
+
+
+class OrcidClient(SourceClient):
+    """ORCID public API: public record sections only (no key, no login)."""
+
+    NAME = "ORCID"
+    BASE_URL = "https://pub.orcid.org"
+    MIN_INTERVAL = 0.5
+    PATH_RE = _ORCID_PATH
+
+    def person(self, orcid: str) -> dict[str, Any]:
+        """``/v3.0/{orcid}/person``: public researcher-urls, emails and keywords."""
+        return self.get_json(f"v3.0/{orcid}/person", {})

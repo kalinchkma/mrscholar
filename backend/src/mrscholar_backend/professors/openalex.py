@@ -32,6 +32,11 @@ _stored_key = (
     ""  # key taken from the environment at first construction (the env var is then removed)
 )
 _PATH = re.compile(r"[a-z]{3,20}")
+AUTHOR_SELECT = (
+    "id,display_name,orcid,works_count,cited_by_count,summary_stats,topics,last_known_institutions"
+)
+_INSTITUTION = re.compile(r"I\d{1,15}")
+AUTHOR_SORTS = {"citations": "cited_by_count:desc", "works": "works_count:desc"}
 
 
 def _take_env_key() -> str:
@@ -187,7 +192,80 @@ class OpenAlexClient:
                 "filter": filt,
                 "sort": "cited_by_count:desc",
                 "per_page": str(per_page),
-                "select": "id,display_name,orcid,works_count,cited_by_count,summary_stats,topics",
+                "select": AUTHOR_SELECT,
+            },
+        )
+        return _results(data)
+
+    def find_institution(self, name: str, country_code: str | None = None) -> dict[str, Any] | None:
+        """Best OpenAlex institution for a name (the first hit in the country, if one is given)."""
+        params = {
+            "search": name[:200],
+            "per_page": "5",
+            "select": "id,display_name,ror,country_code",
+        }
+        for row in _results(self.get("institutions", params)):
+            if short_id(row.get("id")) is None:
+                continue
+            if country_code and row.get("country_code") not in (None, country_code):
+                continue
+            return row
+        return None
+
+    def institution_authors(
+        self,
+        institution: str,
+        *,
+        page: int,
+        per_page: int,
+        sort: str = "citations",
+        topic_ids: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """One page of authors whose last known institution is ``institution`` (a ROR url or an
+        OpenAlex institution id), most cited (or most prolific) first."""
+        if short_id(institution) is not None and _INSTITUTION.fullmatch(
+            short_id(institution) or ""
+        ):
+            filt = f"last_known_institutions.id:{short_id(institution)}"
+        else:
+            filt = f"last_known_institutions.ror:{institution}"
+        filt += ",works_count:>9"
+        if topic_ids:
+            filt += ",topics.id:" + "|".join(topic_ids)
+        data = self.get(
+            "authors",
+            {
+                "filter": filt,
+                "sort": AUTHOR_SORTS.get(sort, AUTHOR_SORTS["citations"]),
+                "per_page": str(max(1, min(per_page, 200))),
+                "page": str(max(1, min(page, 50))),
+                "select": AUTHOR_SELECT,
+            },
+        )
+        return _results(data)
+
+    def author(self, author_id: str) -> dict[str, Any] | None:
+        """One author by OpenAlex id (``A123``), or None when OpenAlex has no such author."""
+        if short_id(author_id) is None:
+            raise OpenAlexError("bad OpenAlex author id")
+        data = self.get(
+            "authors",
+            {"filter": f"openalex:{short_id(author_id)}", "per_page": "1", "select": AUTHOR_SELECT},
+        )
+        rows = _results(data)
+        return rows[0] if rows else None
+
+    def recent_works(self, author_id: str, limit: int = 10) -> list[dict[str, Any]]:
+        """The author's newest works."""
+        if short_id(author_id) is None:
+            raise OpenAlexError("bad OpenAlex author id")
+        data = self.get(
+            "works",
+            {
+                "filter": f"author.id:{short_id(author_id)}",
+                "sort": "publication_date:desc",
+                "per_page": str(max(1, min(limit, 25))),
+                "select": "id,doi,title,publication_year,primary_location,open_access",
             },
         )
         return _results(data)

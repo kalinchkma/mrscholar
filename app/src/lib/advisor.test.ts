@@ -5,7 +5,7 @@ const downloadFromApi = vi.fn();
 vi.mock("./download", () => ({ downloadFromApi: (...a: unknown[]) => downloadFromApi(...a) }));
 vi.mock("./api", () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }));
 
-import { AdvisorError, ask, deleteDocument, exportDocument, listDocuments, sopDraft, strategy, updateDocument, MAX_HISTORY, MAX_QUESTION, NotConfiguredError, saveSettings, sopReview, trimHistory } from "./advisor";
+import { AdvisorError, ask, getReadiness, parseReadiness, deleteDocument, exportDocument, listDocuments, sopDraft, strategy, updateDocument, MAX_HISTORY, MAX_QUESTION, NotConfiguredError, saveSettings, sopReview, trimHistory } from "./advisor";
 
 const res = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 beforeEach(() => {
@@ -88,5 +88,24 @@ describe("advisor client", () => {
     downloadFromApi.mockResolvedValue({ name: "a.pdf", path: "/d/a.pdf" });
     expect(await exportDocument(5, "pdf")).toEqual({ name: "a.pdf", path: "/d/a.pdf" });
     expect(downloadFromApi).toHaveBeenCalledWith("/advisor/documents/5/export?format=pdf", "document-5.pdf");
+  });
+});
+
+describe("readiness client", () => {
+  const r = { score: 40, gaps: [{ key: "gpa", label: "GPA", why: "w", where: "profile" }] };
+  it("returns readiness from ask when valid and omits it otherwise", async () => {
+    apiFetch.mockResolvedValueOnce(res(200, { answer: "a", sources: [], readiness: r }));
+    expect((await ask("q", [])).readiness).toEqual(r);
+    apiFetch.mockResolvedValueOnce(res(200, { answer: "a", readiness: { score: "x" } }));
+    expect(await ask("q", [])).toEqual({ answer: "a", sources: [] });
+  });
+  it("parses defensively: clamps the score and drops bad gaps", () => {
+    expect(parseReadiness(null)).toBeUndefined();
+    expect(parseReadiness({ score: 150, gaps: [r.gaps[0], { key: 1 }, { ...r.gaps[0], where: "evil" }] })).toEqual({ score: 100, gaps: [r.gaps[0]] });
+  });
+  it("gets /advisor/readiness", async () => {
+    apiFetch.mockResolvedValueOnce(res(200, r));
+    expect(await getReadiness()).toEqual(r);
+    expect(apiFetch.mock.calls[0][0]).toBe("/advisor/readiness");
   });
 });

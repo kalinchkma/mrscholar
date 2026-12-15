@@ -69,6 +69,22 @@ export function trimHistory(turns: AdvisorTurn[]): AdvisorTurn[] {
   return turns.slice(-MAX_HISTORY).map((t) => ({ role: t.role, content: t.content.slice(0, MAX_TURN) }));
 }
 
+export type GapWhere = "profile" | "sources" | "research";
+export interface ReadinessGap { key: string; label: string; why: string; where: GapWhere }
+export interface Readiness { score: number; gaps: ReadinessGap[] }
+
+const WHERES: string[] = ["profile", "sources", "research"];
+
+/** Defensive parse: the server field is optional and older responses do not have it. */
+export function parseReadiness(x: unknown): Readiness | undefined {
+  const r = x as Readiness | null | undefined;
+  if (!r || typeof r !== "object" || typeof r.score !== "number" || !Array.isArray(r.gaps)) return undefined;
+  const gaps = r.gaps.filter((g) => !!g && typeof g.key === "string" && typeof g.label === "string" && typeof g.why === "string" && WHERES.includes(g.where));
+  return { score: Math.max(0, Math.min(100, Math.round(r.score))), gaps };
+}
+
+export const getReadiness = () => call<Readiness>("/advisor/readiness", {}, false);
+
 export type SourceKind = "opportunity" | "professor" | "paper";
 export interface Source { kind: SourceKind; id: number; title: string; subtitle: string | null; url: string | null }
 export type DocumentKind = "strategy" | "sop";
@@ -78,6 +94,7 @@ export interface AdvisorDocument {
   title: string;
   body_md: string;
   sources: Source[];
+  readiness?: Readiness | null;
   opportunity_id: number | null;
   created_at: string;
   updated_at: string;
@@ -90,12 +107,13 @@ export const SOP_WORDS_MIN = 250;
 export const SOP_WORDS_MAX = 1500;
 export const SOP_WORDS_DEFAULT = 800;
 
-export interface AskResult { answer: string; sources: Source[] }
+export interface AskResult { answer: string; sources: Source[]; readiness?: Readiness }
 
 export async function ask(question: string, history: AdvisorTurn[]): Promise<AskResult> {
   const body = { question: question.slice(0, MAX_QUESTION), history: trimHistory(history) };
   const out = await call<Partial<AskResult>>("/advisor/ask", jsonInit("POST", body));
-  return { answer: out.answer ?? "", sources: Array.isArray(out.sources) ? out.sources : [] };
+  const readiness = parseReadiness((out as { readiness?: unknown }).readiness);
+  return { answer: out.answer ?? "", sources: Array.isArray(out.sources) ? out.sources : [], ...(readiness ? { readiness } : {}) };
 }
 
 export function strategy(notes = ""): Promise<AdvisorDocument> {

@@ -4,7 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "../components/PageHeader";
 import { Card } from "../components/ui";
-import { getSettings, type Source } from "../lib/advisor";
+import { getReadiness, getSettings, parseReadiness, type Readiness, type Source } from "../lib/advisor";
+import type { OnNavigate } from "./advisor/common";
+import { ReadinessCard } from "./advisor/Readiness";
 import { AskTab } from "./advisor/AskTab";
 import { SopTab } from "./advisor/SopTab";
 import { StrategyTab } from "./advisor/StrategyTab";
@@ -20,12 +22,16 @@ function NotConfigured({ onOpenSettings }: { onOpenSettings: () => void }) {
 }
 
 /** onOpenSource opens a cited item inside the app (App can route opportunities to their detail page). */
-export function Advisor({ onOpenSettings, onOpenSource }: { onOpenSettings: () => void; onOpenSource?: (s: Source) => void }) {
+export function Advisor({ onOpenSettings, onOpenSource, onNavigate }: { onOpenSettings: () => void; onOpenSource?: (s: Source) => void; onNavigate?: OnNavigate }) {
   const [notConfigured, setNotConfigured] = useState(false);
+  const [readiness, setReadiness] = useState<Readiness | null>(null);
   useEffect(() => {
     let gone = false;
     getSettings()
       .then((s) => !gone && !s.provider && setNotConfigured(true))
+      .catch(() => undefined);
+    getReadiness()
+      .then((r) => !gone && setReadiness(parseReadiness(r) ?? null))
       .catch(() => undefined);
     return () => {
       gone = true;
@@ -39,6 +45,8 @@ export function Advisor({ onOpenSettings, onOpenSource }: { onOpenSettings: () =
       {notConfigured ? (
         <NotConfigured onOpenSettings={onOpenSettings} />
       ) : (
+        <>
+        {readiness && <ReadinessCard readiness={readiness} onNavigate={onNavigate} />}
         <Tabs defaultValue="ask">
           <TabsList>
             <TabsTrigger value="ask">Ask</TabsTrigger>
@@ -46,11 +54,12 @@ export function Advisor({ onOpenSettings, onOpenSource }: { onOpenSettings: () =
             <TabsTrigger value="sop">SOP</TabsTrigger>
           </TabsList>
           <div className="mt-4">
-            <TabsContent value="ask"><AskTab onNotConfigured={nc} onOpenSource={onOpenSource} /></TabsContent>
-            <TabsContent value="strategy"><StrategyTab onNotConfigured={nc} onOpenSource={onOpenSource} /></TabsContent>
-            <TabsContent value="sop"><SopTab onNotConfigured={nc} onOpenSource={onOpenSource} /></TabsContent>
+            <TabsContent value="ask"><AskTab onNotConfigured={nc} onOpenSource={onOpenSource} onNavigate={onNavigate} onReadiness={setReadiness} /></TabsContent>
+            <TabsContent value="strategy"><StrategyTab onNotConfigured={nc} onOpenSource={onOpenSource} onNavigate={onNavigate} onReadiness={setReadiness} /></TabsContent>
+            <TabsContent value="sop"><SopTab onNotConfigured={nc} onOpenSource={onOpenSource} onNavigate={onNavigate} onReadiness={setReadiness} /></TabsContent>
           </div>
         </Tabs>
+        </>
       )}
     </div>
   );

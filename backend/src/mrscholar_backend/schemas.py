@@ -15,6 +15,7 @@ from pydantic import (
     Field,
     PlainSerializer,
     StringConstraints,
+    computed_field,
     create_model,
     model_validator,
 )
@@ -88,7 +89,7 @@ Url = Annotated[
     StringConstraints(strip_whitespace=True, min_length=1, max_length=2048),
     AfterValidator(_http_url),
 ]
-_EMAIL_CHAR = r"[^@\s\x00-\x1f<>(),;:\\\"]+"
+_EMAIL_CHAR = r"[^@\s\x00-\x1f<>(),;:\\\"?#&%/]+"
 Email = Annotated[
     str,
     StringConstraints(
@@ -457,10 +458,50 @@ class ProfessorIn(Schema):
     citations: Annotated[int, Field(ge=0, le=100_000_000)] | None = None
     accepting_status: AcceptingStatus = AcceptingStatus.unknown
     last_refreshed: UtcDt | None = None
+    country_code: Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")] | None = None
+    homepage_url: Url | None = None
+
+
+class ProfileLink(BaseModel):
+    label: str
+    url: str
+
+
+class WorkRead(BaseModel):
+    title: str
+    year: int | None = None
+    venue: str | None = None
+    doi: str | None = None
+    url: str | None = None
+
+
+class ContactRoute(BaseModel):
+    kind: str  # email | homepage | lab | orcid | openalex
+    label: str
+    url: str
 
 
 class ProfessorRead(ProfessorIn, ReadSchema):
     id: int
+    links: list[ProfileLink] = []
+    works_count: int | None = None
+    recent_works: list[WorkRead] = []
+    keywords: list[str] = []
+    enriched_at: UtcDt | None = None
+
+    @computed_field
+    @property
+    def contact(self) -> list[ContactRoute]:
+        """How to reach the professor, best route first (public email, homepage, lab page, ORCID
+        and OpenAlex profiles). Built from stored data only; nothing is guessed."""
+        from .professors.enrich import contact_routes
+
+        return [ContactRoute(**r) for r in contact_routes(self)]
+
+    @computed_field
+    @property
+    def has_contact(self) -> bool:
+        return bool(self.email or self.homepage_url or self.lab_url)
 
 
 class SignalIn(Schema):

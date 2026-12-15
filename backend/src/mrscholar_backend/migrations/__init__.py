@@ -28,6 +28,7 @@ MIGRATION_MODULES = [
     "0008_opportunity_apply_details",
     "0009_profile_nationalities",
     "0010_advisor_documents",
+    "0011_professor_enrichment",
 ]
 
 BASE_VERSION = 1

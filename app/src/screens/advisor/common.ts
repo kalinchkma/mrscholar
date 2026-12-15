@@ -5,6 +5,11 @@ export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : "Something went wrong. Try again.";
 }
 
+/** Where a readiness gap button goes; the app maps it to a tab. */
+export type AdvisorTab = "profile" | "sources";
+export type OnNavigate = (tab: AdvisorTab) => void;
+export const tabFor = (where: string): AdvisorTab => (where === "profile" ? "profile" : "sources");
+
 /** Called when the user clicks a source chip or [O12] tag; the app decides where it goes. */
 export type OpenSource = (s: Source) => void;
 

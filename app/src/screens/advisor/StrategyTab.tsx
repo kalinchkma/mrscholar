@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, Empty } from "../../components/ui";
-import { MAX_NOTES, NotConfiguredError, strategy, type AdvisorDocument } from "../../lib/advisor";
-import { errorText, useDocuments, type OpenSource } from "./common";
+import { MAX_NOTES, NotConfiguredError, strategy, type AdvisorDocument, type Readiness } from "../../lib/advisor";
+import { errorText, useDocuments, type OnNavigate, type OpenSource } from "./common";
+import { ReadinessNote } from "./Readiness";
 import { DocList } from "./DocList";
 import { DocumentView } from "./DocumentView";
 
@@ -23,7 +24,7 @@ export function GeneratingSkeleton({ label }: { label: string }) {
   );
 }
 
-export function StrategyTab({ onNotConfigured, onOpenSource }: { onNotConfigured: () => void; onOpenSource?: OpenSource }) {
+export function StrategyTab({ onNotConfigured, onOpenSource, onNavigate, onReadiness }: { onNotConfigured: () => void; onOpenSource?: OpenSource; onNavigate?: OnNavigate; onReadiness?: (r: Readiness) => void }) {
   const docs = useDocuments("strategy");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,6 +38,7 @@ export function StrategyTab({ onNotConfigured, onOpenSource }: { onNotConfigured
     try {
       const d = await strategy(notes);
       docs.upsert(d);
+      if (d.readiness) onReadiness?.(d.readiness);
       setSelected(d.id);
     } catch (e) {
       if (e instanceof NotConfiguredError) onNotConfigured();
@@ -62,6 +64,7 @@ export function StrategyTab({ onNotConfigured, onOpenSource }: { onNotConfigured
         </Card>
         {busy ? <GeneratingSkeleton label="Writing your strategy..." /> : current ? <DocumentView key={current.id} doc={current} onUpdated={docs.upsert}
           onDeleted={(id) => { docs.remove(id); setSelected(null); }} onOpenSource={onOpenSource} /> : <Empty>Generate a strategy or pick one from your history.</Empty>}
+        {!busy && current && <ReadinessNote readiness={current.readiness ?? undefined} onNavigate={onNavigate} />}
       </div>
     </div>
   );

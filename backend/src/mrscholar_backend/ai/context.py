@@ -37,10 +37,17 @@ CITE_RULES = (
     "appear in the data; never invent a tag, a record or a fact. If the records do not answer the "
     "question, say so. Answer in Markdown."
 )
-SYSTEM_ASK = SYSTEM_BASE + CITE_RULES
+MISSING_RULES = (
+    " The data may include a MISSING INFO list of facts the student has not provided. When it "
+    "limits your answer, say so plainly and never invent or assume the missing facts. When the "
+    'gaps matter for the question, end the answer with one short line starting "To improve this '
+    'answer, add:" followed by the relevant items.'
+)
+SYSTEM_ASK = SYSTEM_BASE + CITE_RULES + MISSING_RULES
 SYSTEM_STRATEGY = (
     SYSTEM_BASE
     + CITE_RULES
+    + MISSING_RULES
     + " Write a prioritised application strategy as Markdown with exactly these sections, in this "
     "order, each as a level-2 heading:\n## Profile summary\n## Recommended targets\n"
     "## Timeline\n## Documents to prepare\n## Risks and gaps\n## Next 7 days\n"
@@ -55,7 +62,8 @@ SYSTEM_SOP_WRITE = (
     "achievements, publications, grades, employers, dates or experiences. Wherever a fact is "
     "needed but missing, write a placeholder like [ADD: your strongest research project] instead "
     "of making something up. Tailor it to the target if one is given, without claiming contact "
-    "or past work with the target. Output the draft only, with no preface."
+    "or past work with the target. Output the draft only, with no preface. A MISSING INFO list may "
+    "follow: for those facts use [ADD: ...] placeholders, never invent them."
 )
 SYSTEM_SOP = (
     SYSTEM_BASE + " You review a statement of purpose. Give feedback only, under the headings "
@@ -106,6 +114,19 @@ def _profile_text(profile: Profile | None, interest: InterestProfile | None) -> 
                 lines.append(f"{label}: {untrusted(', '.join(map(str, vals)), 200)}")
         lines.append(f"Funding need: {interest.funding_need}")
     return "\n".join(lines) or "(profile not filled in)"
+
+
+def missing_lines(gaps: list[dict] | None, limit: int = 8) -> list[str]:
+    return [
+        f"- {untrusted(g.get('label'), 60)}: {untrusted(g.get('why'), 160)}"
+        for g in (gaps or [])[:limit]
+    ]
+
+
+def missing_block(gaps: list[dict] | None) -> str:
+    """A short MISSING INFO data block, or an empty string when nothing is missing."""
+    lines = missing_lines(gaps)
+    return f"MISSING INFO\n{wrap('missing', chr(10).join(lines))}" if lines else ""
 
 
 def top_matches(

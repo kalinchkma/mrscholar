@@ -177,7 +177,10 @@ def test_strategy_saved_document(api, monkeypatch, data):
     assert "## Documents to prepare" in fake.system and "## Next 7 days" in fake.system
     assert "status: preparing" in fake.system and "<<<DATA applications" in fake.system
     assert fake.system.count("DATA>>>") == fake.system.count("<<<DATA")
-    assert api.get(f"/advisor/documents/{doc['id']}").json() == doc
+    assert doc.pop("readiness")["gaps"]
+    got = api.get(f"/advisor/documents/{doc['id']}").json()
+    assert got.pop("readiness") is None
+    assert got == doc
     assert api.post("/advisor/strategy", json={"notes": "x" * 2001}).status_code == 422
     assert api.post("/advisor/strategy", json={"notes": "a\x00"}).status_code == 422
 

@@ -1,3 +1,5 @@
+import { Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { Guide } from "../../lib/guides";
 import type { GuideSection } from "../../lib/guideToc";
@@ -19,6 +21,9 @@ export function GuideToc({
   sections,
   activeSection,
   onSection,
+  query,
+  onQuery,
+  onSubmitSearch,
 }: {
   guides: Guide[];
   activeId: string;
@@ -26,15 +31,30 @@ export function GuideToc({
   sections: GuideSection[];
   activeSection: string | null;
   onSection: (id: string) => void;
+  query: string;
+  onQuery: (q: string) => void;
+  onSubmitSearch: () => void;
 }) {
+  const shown = guides.length;
   return (
     <nav aria-label="Guide contents" className="flex flex-col gap-5">
+      <form role="search" aria-label="Search guides" onSubmit={(e) => { e.preventDefault(); onSubmitSearch(); }}>
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+          <Input type="search" aria-label="Search guides" className="min-h-9 border-border pl-8" placeholder="Search guides" value={query} onChange={(e) => onQuery(e.target.value)} />
+        </div>
+        {query.trim() && (
+          <p role="status" className="mt-1.5 px-1 text-xs text-muted">
+            {shown === 0 ? `No guides match "${query.trim()}".` : `${shown} ${shown === 1 ? "guide matches" : "guides match"}`}
+          </p>
+        )}
+      </form>
       {GROUPS.map((g) => {
         const items = guides.filter((x) => x.kind === g.kind);
         if (!items.length) return null;
         return (
           <div key={g.kind}>
-            <h2 className="mb-1.5 px-2 font-mono text-xs font-medium tracking-[0.08em] text-muted uppercase">{g.title}</h2>
+            <p className="mb-1.5 px-2 font-mono text-xs font-medium tracking-[0.08em] text-muted uppercase">{g.title}</p>
             <ul className="flex flex-col gap-0.5">
               {items.map((x) => {
                 const open = x.id === activeId;

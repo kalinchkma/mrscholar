@@ -302,6 +302,7 @@ function ShellBody({ interest: initialInterest }: { interest: InterestProfile | 
         ) : tab === "advisor" ? (
           <Advisor
             onOpenSettings={() => go("settings")}
+            onNavigate={(t) => go(t)}
             onOpenSource={(s) =>
               s.kind === "opportunity" ? open(s.id) : go(s.kind === "professor" ? "professors" : "research")
             }

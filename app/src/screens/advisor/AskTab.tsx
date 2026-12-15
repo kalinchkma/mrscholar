@@ -5,12 +5,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Markdown } from "../../components/Markdown";
 import { ask, MAX_QUESTION, NotConfiguredError } from "../../lib/advisor";
 import { loadChat, saveChat, type ChatMessage } from "./chatStore";
-import { errorText, type OpenSource } from "./common";
+import { errorText, type OnNavigate, type OpenSource } from "./common";
+import { ReadinessNote } from "./Readiness";
+import type { Readiness } from "../../lib/advisor";
 import { SourceChips } from "./SourceChips";
 
 export const STARTERS = ["Which scholarships fit me best?", "Professors working on my research topic", "What should I do this week?"];
 
-export function AskTab({ onNotConfigured, onOpenSource }: { onNotConfigured: () => void; onOpenSource?: OpenSource }) {
+export function AskTab({ onNotConfigured, onOpenSource, onNavigate, onReadiness }: { onNotConfigured: () => void; onOpenSource?: OpenSource; onNavigate?: OnNavigate; onReadiness?: (r: Readiness) => void }) {
   const [messages, setMessages] = useState<ChatMessage[]>(loadChat);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,7 +40,8 @@ export function AskTab({ onNotConfigured, onOpenSource }: { onNotConfigured: () 
     setBusy(true);
     try {
       const r = await ask(q, history);
-      commit([...messagesRef.current, { role: "assistant", content: r.answer, sources: r.sources }]);
+      commit([...messagesRef.current, { role: "assistant", content: r.answer, sources: r.sources, ...(r.readiness ? { readiness: r.readiness } : {}) }]);
+      if (r.readiness) onReadiness?.(r.readiness);
     } catch (e) {
       if (e instanceof NotConfiguredError) onNotConfigured();
       else setError(errorText(e));
@@ -86,6 +89,7 @@ export function AskTab({ onNotConfigured, onOpenSource }: { onNotConfigured: () 
                 <>
                   <Markdown className="max-w-none" source={m.content} sources={m.sources ?? []} onOpenSource={onOpenSource} />
                   <SourceChips sources={m.sources ?? []} onOpenSource={onOpenSource} />
+                  <ReadinessNote readiness={m.readiness} onNavigate={onNavigate} />
                 </>
               )}
             </li>
