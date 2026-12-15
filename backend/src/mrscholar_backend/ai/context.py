@@ -63,8 +63,11 @@ def _profile_text(profile: Profile | None, interest: InterestProfile | None) -> 
             lines.append(f"CGPA: {profile.cgpa}/{profile.cgpa_scale or '?'}")
         if profile.tests:
             lines.append(f"Tests: {untrusted(str(profile.tests), 200)}")
-        if profile.nationality:
-            lines.append(f"Nationality: {untrusted(profile.nationality, 60)}")
+        nats = [n for n in (profile.nationalities or []) if isinstance(n, str) and n.strip()]
+        if not nats and profile.nationality:
+            nats = [profile.nationality]
+        if nats:
+            lines.append(f"Nationality: {untrusted(', '.join(nats[:10]), 200)}")
         if profile.experience_years is not None:
             lines.append(f"Experience years: {profile.experience_years}")
         if profile.experience_notes:

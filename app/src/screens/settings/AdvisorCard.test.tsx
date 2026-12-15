@@ -99,4 +99,44 @@ describe("AdvisorCard", () => {
     await flush();
     expect(host.textContent).toContain("Connected.");
   });
+
+  describe("custom endpoint trust", () => {
+    const pickCustom = async (url: string) => {
+      await act(async () => setVal(host.querySelector<HTMLSelectElement>("#ai-provider")!, "custom"));
+      await act(async () => setVal(host.querySelector<HTMLInputElement>("#ai-base-url")!, url));
+    };
+    const trust = () => host.querySelector<HTMLInputElement>("#ai-trust")!;
+
+    it("warns with the host and gates Save on confirmation", async () => {
+      await pickCustom("https://api.example.com/v1");
+      expect(host.querySelector('[role="alert"]')!.textContent).toContain("Your API key will be sent to api.example.com.");
+      expect(btn("Save").disabled).toBe(true);
+      await act(async () => trust().click());
+      expect(btn("Save").disabled).toBe(false);
+    });
+
+    it("resets confirmation when the host changes", async () => {
+      await pickCustom("https://api.example.com");
+      await act(async () => trust().click());
+      await act(async () => setVal(host.querySelector<HTMLInputElement>("#ai-base-url")!, "https://evil.example.org"));
+      expect(host.querySelector('[role="alert"]')!.textContent).toContain("evil.example.org");
+      expect(trust().checked).toBe(false);
+      expect(btn("Save").disabled).toBe(true);
+    });
+
+    it.each(["http://localhost:1234", "http://127.0.0.1:8080", "http://[::1]:8080"])("needs no confirmation for %s", async (url) => {
+      await pickCustom(url);
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      expect(host.querySelector("#ai-trust")).toBeNull();
+      expect(btn("Save").disabled).toBe(false);
+    });
+
+    it("shows no warning for non-custom providers", async () => {
+      await act(async () => setVal(host.querySelector<HTMLSelectElement>("#ai-provider")!, "openai"));
+      await act(async () => setVal(host.querySelector<HTMLInputElement>("#ai-base-url")!, "https://api.example.com"));
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      expect(host.querySelector("#ai-trust")).toBeNull();
+      expect(btn("Save").disabled).toBe(false);
+    });
+  });
 });

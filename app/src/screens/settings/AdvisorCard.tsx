@@ -10,6 +10,17 @@ import { inTauri } from "../../lib/tauri";
 
 const SELECT_CLASS = "min-h-9 w-full max-w-sm rounded-md border border-line bg-surface px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
+/** Host of a typed base URL, or null when it is empty or not a valid URL. */
+function hostOf(raw: string): string | null {
+  try {
+    return new URL(raw.trim()).hostname.toLowerCase() || null;
+  } catch {
+    return null;
+  }
+}
+
 export function AdvisorCard() {
   const desktop = inTauri();
   const [providers, setProviders] = useState<AdvisorProvider[] | null>(null);
@@ -21,6 +32,7 @@ export function AdvisorCard() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [keyChanged, setKeyChanged] = useState(false);
+  const [trustedHost, setTrustedHost] = useState<string | null>(null);
 
   useEffect(() => {
     let gone = false;
@@ -41,10 +53,15 @@ export function AdvisorCard() {
 
   const current = providers?.find((p) => p.id === provider);
 
+  const endpointHost = provider === "custom" ? hostOf(baseUrl) : null;
+  const remoteHost = endpointHost && !LOCAL_HOSTS.has(endpointHost) ? endpointHost : null;
+  const trusted = remoteHost !== null && trustedHost === remoteHost;
+
   function pick(id: string) {
     setProvider(id);
     setModel("");
     setBaseUrl("");
+    setTrustedHost(null);
     setStatus(null);
   }
 
@@ -126,10 +143,20 @@ export function AdvisorCard() {
                 {saved?.has_key && <p className="text-sm text-muted">Key saved</p>}
               </div>
             )}
+            {remoteHost && (
+              <div className="space-y-2">
+                <p role="alert" className="break-words text-sm text-warn">Your API key will be sent to {remoteHost}. Only use endpoints you trust.</p>
+                <div className="flex items-center gap-2">
+                  <input id="ai-trust" type="checkbox" className="size-4 accent-current focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    checked={trusted} onChange={(e) => setTrustedHost(e.target.checked ? remoteHost : null)} />
+                  <Label htmlFor="ai-trust">I trust this endpoint</Label>
+                </div>
+              </div>
+            )}
           </>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" disabled={busy || !provider} onClick={() => void save()}>Save</Button>
+          <Button type="button" disabled={busy || !provider || (remoteHost !== null && !trusted)} onClick={() => void save()}>Save</Button>
           <Button type="button" variant="outline" disabled={busy || !saved?.provider} onClick={() => void test()}>Test connection</Button>
         </div>
         <div aria-live="polite">

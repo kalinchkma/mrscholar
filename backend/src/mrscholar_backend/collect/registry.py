@@ -7,7 +7,7 @@ Users add their own sources through the normal ``/sources`` API; those are never
 
 from dataclasses import dataclass
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from ..models import Source, utcnow
 from .candidate import ParseContext
@@ -148,11 +148,42 @@ BY_KEY: dict[str, SourceDef] = {d.key: d for d in DEFAULT_SOURCES}
 
 
 def ensure_default_sources(session: Session) -> int:
-    """Insert default sources whose URL is missing. Existing rows (and user edits) are kept."""
+    """Insert default sources whose URL is missing. Existing rows (and user edits) are kept,
+    except that a builtin row whose definition moved to a new URL is repointed, or disabled
+    when the new URL already has its own row. User-added and auto-discovered sources are
+    never touched."""
     existing = set(session.exec(select(Source.url)).all())
     added = 0
     for d in DEFAULT_SOURCES:
         if d.url in existing:
+            # An earlier startup may have inserted this URL as a new row; retire the old one.
+            for old in session.exec(
+                select(Source).where(
+                    col(Source.is_default).is_(True),
+                    Source.origin == "builtin",
+                    Source.parser_key == d.key,
+                    Source.url != d.url,
+                    col(Source.enabled).is_(True),
+                )
+            ).all():
+                old.enabled = False
+                session.add(old)
+            continue
+        stale = session.exec(
+            select(Source).where(
+                col(Source.is_default).is_(True),
+                Source.origin == "builtin",
+                Source.parser_key == d.key,
+            )
+        ).first()
+        if stale is not None:
+            stale.url = d.url
+            stale.kind = d.kind
+            stale.country = d.country
+            stale.category = d.category
+            stale.content_hash = None
+            session.add(stale)
+            existing.add(d.url)
             continue
         session.add(
             Source(
