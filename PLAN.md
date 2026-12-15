@@ -1,5 +1,5 @@
 # PLAN: MrScholar, items that need the user
-Updated: 2026-12-15 15:55 | Status: IN PROGRESS (AI advisor 2.0). Earlier history is in PLAN-archive.md.
+Updated: 2026-12-15 15:55 | Status: IN PROGRESS (remaining FEATURES.md items). Earlier history is in PLAN-archive.md.
 
 ## Goal contract (Usability 3, 2026-12-15 16:25)
 GOAL: The advisor flags missing profile/data and says what to add; the Opportunities, Tracker and Guide pages are cleaner and easier; professor finding covers universities worldwide with contact routes, links and publications.
@@ -30,6 +30,47 @@ OUT OF SCOPE: tool-calling or agents, web search by the AI, auto-submitting appl
 4. Optional: point the git remote at the renamed repo (git@github.com:kalinchkma/mrscholar.git).
 5. cargo audit: no vulnerabilities, 6 "unmaintained" warnings (zbus/zvariant via Tauri on Linux, no fix available).
 
+## RESUME HERE
+2026-12-15 17:10. All work through Usability 3 is committed (c16e13c). The Windows installer was rebuilt from c16e13c (still version 0.1.0, unsigned, not yet run on Windows).
+NEXT: the remaining FEATURES.md items, from an audit of the spec against the code on 2026-12-15 (section numbers refer to FEATURES.md).
+Batch A, about 1.5-2 h:
+- 1.8: add an opportunity from a URL or pasted text (extract it, review, then save).
+- 3.3: an expiry archive job plus "expected to reopen" (month).
+- 4.6: saved opportunity searches with notify (the model exists; it needs UI and the notify logic).
+- 9.1/9.2: a daily digest plus optional Telegram and email (SMTP) channels; notifications for changed deadlines, webinars and professor follow-ups.
+Batch B, about 1-1.5 h:
+- 1.16: test a source before saving it.
+- 1.17: add a university by ROR lookup.
+- 1.18: import and export sources as JSON or CSV.
+- 3.6: a weekly automatic backup job.
+- 0.7: an interest-profile switcher UI, with a per-profile feed.
+- 10.3: start at login (the autostart plugin is a new dependency and needs the user's approval).
+- 3.5: a run-log page.
+- 1.11: a tier override UI.
+Batch C, about 1.5-2.5 h:
+- 2.2/12.5: LLM extraction fallback using the user's AI provider.
+- 5.6: country guides (uni-assist, UCAS, cost of living).
+- 5.7: an interview question bank.
+- 12.4: AI paragraphs for professor emails, and CV feedback.
+- 12.7: an AI cost estimate.
+- 7.7/7.8: retirement, grant and job-post signals.
+- 4.5: a deadline calendar heat map and trends over time.
+- 6.4: CV and research-proposal templates.
+- 7.12: a full email quality check.
+Release: bump to 0.2.0, update the CHANGELOG, cross-build Windows (backend/scripts/build_windows_runtime.py, then `npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc`).
+These need the user:
+- code signing and the updater keys (10.6)
+- the 10.8 app lock design
+- a Telegram bot token or SMTP settings for live testing
+- a Unicode PDF font
+- the OpenAlex API key
+P2, later: 1.7, 1.19, 5.5, 5.8, 6.5, 7.13 Gmail, 7.15, 7.19-7.22, 8.4, 13.8, 13.9, 13.11, 13.14, 13.15.
+Small follow-ups:
+- university_name on ProfessorRead
+- a Tracker batch-by-ids endpoint
+- a per-opportunity .ics export
+- raw-body IPC for large downloads
+- a back-off-stamped professor counts as "enriched"
 ## RESUME HERE
 16:45 Usability 3 DONE. The verifier PASSED: pytest 1304, vitest 381, cargo 29, ruff/tsc/eslint/clippy clean, schema in sync. Security review PASS WITH NOTES; P1 fixed all 3 LOWs. Committed and pushed; the app was restarted.
 Follow-ups:
