@@ -6,6 +6,12 @@
 # Local tool state
 .remember/
 .claude/settings.local.json
+.freebuff/
+.playwright-mcp/
+
+# Internal planning notes (not part of the public project)
+PLAN.md
+PLAN-archive.md
 
 # Secrets
 .env
